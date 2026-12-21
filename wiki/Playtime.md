@@ -8,7 +8,7 @@ The keyholder also has **Chat with Assistant** at the top of this hub (and a lab
 
 ![Playtime hub](images/18-playtime.png)
 
-Needs a completed **dynamic interview** for personalized Playtime AI. Scene builder needs an LLM key. Tasks, Instructor, and spin still work without AI. See [Features & Settings](Features-and-Settings).
+Needs a completed **dynamic interview** for personalized Playtime AI. Scene builder needs an LLM key. Tasks, Instructor, spin, and the optional [Marbles](Marbles) game still work without AI. See [Features & Settings](Features-and-Settings).
 
 ---
 
@@ -28,6 +28,16 @@ Route: `/#/dynamic/{id}/assistant/games/spin`
 
 - **Dom:** full configuration, including keyholder-only outcomes  
 - **Sub:** shared outcomes; post-orgasm spins when Dom allows  
+
+---
+
+## Games — Marbles (optional)
+
+Route: `/#/dynamic/{id}/assistant/games/roulette`
+
+Off until Settings → This dynamic → **Marbles** → **Game on**. Then Playtime shows **Marbles**: a 90-day bag of Ruin, Denial, and Orgasm. The keyholder pulls, then Instructor can play that ending. Full page: [Marbles](Marbles).
+
+![Marbles bag](images/47-marbles-game.png)  
 
 ---
 

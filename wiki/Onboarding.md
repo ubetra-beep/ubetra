@@ -6,9 +6,13 @@ Setup steps: **Dynamic → Features → AI key → SPTI (if enabled) → Kinks �
 
 After onboarding, change modules anytime using the same index in **[Settings](Settings) → This dynamic** or a hub **☰**. Full map: **[Features & Settings](Features-and-Settings)**.
 
+Until a partner joins, the person who created the dynamic can finish settings even if they chose **Submissive**, and can switch role in Settings → This dynamic → **Your role**.
+
 ---
 
 ## 1. Start or join a dynamic
+
+![Start or join a dynamic](images/02-onboarding-dynamic.png)
 
 ### Create (first partner)
 
@@ -28,6 +32,8 @@ After onboarding, change modules anytime using the same index in **[Settings](Se
 
 Pick what this dynamic will use. Core setup stays on (history, ground rules, interview, kink list, core knowledge). Optional modules are grouped:
 
+![Onboarding features](images/02b-onboarding-features.png)
+
 | Group | Examples |
 |-------|----------|
 | Tracking | Sex/orgasm log, chastity, feelings, journal, punishment, sleep, cycle |
@@ -39,13 +45,19 @@ Presets: **Typical D/s** (defaults), **Tracking**, **Playtime**, **Minimal**. Yo
 
 If **SPTI profile** is off, the SPTI paste step is skipped.
 
+The optional **Marbles** game is not a feature-index toggle. Turn it on later with Settings → This dynamic → **Marbles** → **Game on**. See [Marbles](Marbles).
+
 ---
 
 ## 3. Shared AI key
 
-Paste a Gemini or OpenAI key for the **dynamic**. Both partners use it (same pattern as the shared chat encryption key). You can **Fill out later** and add a key in Settings anytime.
+![AI provider setup](images/03-onboarding-api.png)
+
+Choose a provider and paste a key for the **dynamic**. Both partners use it (same pattern as the shared chat encryption key). You can **Fill out later** and add a key in Settings anytime.
 
 If you skip the key (or later turn AI off), the **dynamic interview** is a table of prompts to fill out — not a chat. Tracking, tasks, and Chat still work.
+
+Unpaired members can also open **Settings → AI & assistant** and **Advanced AI routing** before a partner joins.
 
 ---
 
@@ -74,6 +86,6 @@ Sharing the list with your partner is **off by default**.
 
 ## 6. Done
 
-You’ll see your **invite code** to send to your partner. Then open the dynamic overview.
+You’ll see your **invite code** to send to your partner. Then open the dynamic. The default hub is **Tracking**.
 
-![Dom dynamic overview](images/10-dynamic-overview.png)
+![Tracking hub](images/11-tracking-hub.png)
