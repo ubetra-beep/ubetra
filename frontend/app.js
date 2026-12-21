@@ -1,7 +1,7 @@
 const API = "/api";
 const TOKEN_KEY = "ubetra_token";
 /** Keep in sync with frontend/sw.js CACHE when shipping UI. */
-const CLIENT_SW_CACHE = "ubetra-v165";
+const CLIENT_SW_CACHE = "ubetra-v166";
 const THEME_KEY = "ubetra_theme";
 const THEME_OPTIONS = [
   { id: "midnight", label: "Midnight", themeColor: "#1a1a1a", swatchA: "#c084fc", swatchB: "#a855f7" },
@@ -227,6 +227,13 @@ const PLAYTIME_FACETS = [
     title: "Monthly manga",
     subtitle: "AI comic from your dynamic context",
     route: "manga",
+  },
+  {
+    id: "media_library",
+    icon: "🎞",
+    title: "Media library",
+    subtitle: "RedGIFs library, tag search, and collector",
+    route: "media",
   },
 ];
 
@@ -25577,6 +25584,7 @@ async function renderRoute() {
     if (parts[2] === "sleep") return renderSleep(dynamicId);
     if (parts[2] === "cycle") return renderCycle(dynamicId);
     if (parts[2] === "manga") return renderManga(dynamicId);
+    if (parts[2] === "media") return renderMediaLibrary(dynamicId);
     if (parts[2] === "instructor" || parts[2] === "web-play") return renderInstructor(dynamicId);
     if (parts[2] === "wiki") {
       history.replaceState(null, "", "#/settings/help");

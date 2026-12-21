@@ -14,12 +14,39 @@ services:
       UBETRA_REDGIFS_DIR: /app/backend/data/redgifs
       UBETRA_FCM_SERVICE_ACCOUNT_FILE: ${UBETRA_FCM_SERVICE_ACCOUNT_FILE:-/app/backend/data/fcm-service-account.json}
       UBETRA_FCM_PROJECT_ID: ${UBETRA_FCM_PROJECT_ID:-}
+      # Internal collector URL. Leave empty unless you start the media profile.
+      UBETRA_COLLECTOR_URL: ${UBETRA_COLLECTOR_URL:-http://media-collector:7070}
+      UBETRA_COLLECTOR_TOKEN: ${UBETRA_COLLECTOR_TOKEN:-}
     volumes:
       - ubetra-data:/app/backend/data
-      - ${UBETRA_REDGIFS_HOST:-./instructor-media}:/app/backend/data/redgifs:ro
+      # Point UBETRA_REDGIFS_HOST at vault/redgifs (creators are subfolders).
+      - ${UBETRA_REDGIFS_HOST:-./instructor-media}:/app/backend/data/redgifs
       - ./mobile/dist:/app/mobile/dist:ro
     ports:
       - "${UBETRA_HOST_PORT:-8000}:8000"
 
+  # Optional RedGIFs collector. Not started by `docker compose up -d`.
+  # Enable with: docker compose --profile media up -d
+  # Port 7070 stays on the Compose network; UBETRA proxies authenticated requests.
+  media-collector:
+    profiles: ["media"]
+    build: ./plugins/media-collector
+    image: ${UBETRA_COLLECTOR_IMAGE:-ubetra-media-collector:local}
+    container_name: ubetra-media-collector
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      REDGIFS_DIR: /vault/redgifs
+      COLLECTOR_DATA_DIR: /data
+      COLLECTOR_TOKEN: ${UBETRA_COLLECTOR_TOKEN:-}
+    volumes:
+      - ${UBETRA_VAULT_HOST:-./vault}:/vault
+      - media-collector-data:/data
+    expose:
+      - "7070"
+    # No host ports: keep the sidecar internal.
+
 volumes:
   ubetra-data:
+  media-collector-data:

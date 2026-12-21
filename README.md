@@ -74,6 +74,14 @@ docker compose up -d --build
 App: **http://127.0.0.1:8000**  
 Data persists in the `ubetra-data` Docker volume.
 
+Optional RedGIFs collector (off by default):
+
+```bash
+docker compose --profile media up -d --build
+```
+
+See [`plugins/media/README.md`](plugins/media/README.md).
+
 Optional: set `UBETRA_HOST_PORT=18000` in the environment (or a local `docker-compose.override.yml`) if port 8000 is already taken.
 
 ### Pull a published image (when available)

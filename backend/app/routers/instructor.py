@@ -47,6 +47,9 @@ from ..services.instructor_game import (
     parse_live,
     save_config,
 )
+from ..plugins.media.library import list_tags, read_tags
+from ..plugins.media.playback import playback_state
+from ..services.features import is_feature_enabled
 from ..services.redgifs_media import (
     list_playlists,
     mime_for,
@@ -120,10 +123,27 @@ def list_redgifs_playlists(
 ) -> dict:
     get_membership(dynamic_id, user, db)
     playlists = list_playlists()
+    for playlist in playlists:
+        tags: list[str] = []
+        seen: set[str] = set()
+        folder = playlist["id"]
+        try:
+            dest = redgifs_root() / folder
+            for item in playlist.get("files") or []:
+                path = dest / item["name"]
+                for tag in read_tags(path):
+                    key = tag.lower()
+                    if key not in seen:
+                        seen.add(key)
+                        tags.append(tag)
+        except OSError:
+            tags = []
+        playlist["tags"] = tags
     return {
         "ok": root_ok(),
         "root": str(redgifs_root()),
         "playlists": playlists,
+        "tags": list_tags(),
         "empty_message": "No playlists yet. Drop media into subfolders of the shared redgifs directory.",
     }
 
@@ -136,13 +156,18 @@ def stream_redgifs_file(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    get_membership(dynamic_id, user, db)
+    membership = get_membership(dynamic_id, user, db)
+    dynamic = db.get(Dynamic, dynamic_id)
     try:
         path = resolve_media_file(folder, filename)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    if dynamic is not None and is_feature_enabled(dynamic, "media_library"):
+        state = playback_state(db, membership, dynamic)
+        if state["preview_only"] and path.suffix.lower() in {".mp4", ".webm", ".mov", ".mkv", ".m4v"}:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=state["status_label"])
     return FileResponse(
         path,
         media_type=mime_for(path),
@@ -435,6 +460,7 @@ def instructor_catalog(
         "live": parse_live(getattr(dynamic, "instructor_live", None)),
         "media": media,
         "playlists": [{"id": p["id"], "title": p["title"], "count": p["count"]} for p in list_playlists()],
+        "tags": list_tags(),
         "empty": not media,
     }
 

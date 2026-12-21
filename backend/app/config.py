@@ -43,8 +43,12 @@ class Settings(BaseSettings):
     turn_url: str = ""
     turn_username: str = ""
     turn_credential: str = ""
-    # Shared Gluetun drop folder (read-only). Host path is bind-mounted in compose.
+    # Shared drop folder. Host path is bind-mounted in compose.
+    # Layout: vault/redgifs/<creator>/ with .info.json tag sidecars.
     redgifs_dir: str = "/app/backend/data/redgifs"
+    # Optional RedGIFs collector sidecar (Compose profile "media"). Internal URL only.
+    collector_url: str = ""
+    collector_token: str = ""
 
     class Config:
         env_prefix = "UBETRA_"

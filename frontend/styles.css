@@ -5256,3 +5256,35 @@ details[open] summary {
   padding: 0 0.25rem;
 }
 
+.media-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.media-tag-chip {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  cursor: pointer;
+}
+.media-tag-chip.on {
+  border-color: var(--accent, #a855f7);
+  background: color-mix(in srgb, var(--accent, #a855f7) 18%, transparent);
+}
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.8rem;
+}
+.media-player {
+  width: 100%;
+  max-height: 280px;
+  background: #000;
+  border-radius: 8px;
+}
+.media-playback-banner.preview-only {
+  border-color: #c084fc;
+}
+

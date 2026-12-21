@@ -1865,6 +1865,10 @@ def _migrate_1_14(conn) -> None:
     conn.execute(
       text("ALTER TABLE dynamics ADD COLUMN sub_can_manage_settings BOOLEAN DEFAULT 0")
     )
+  if "media_full_playback" not in dynamic_columns:
+    conn.execute(
+      text("ALTER TABLE dynamics ADD COLUMN media_full_playback BOOLEAN DEFAULT 0")
+    )
 
   tables = {
     row[0]

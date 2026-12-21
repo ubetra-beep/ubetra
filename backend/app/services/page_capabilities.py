@@ -138,6 +138,15 @@ PAGE_CAPABILITIES: dict[str, dict] = {
         "feature_id": "manga_comics",
         "actions": ["Generate this month's comic (AI)"],
     },
+    "media": {
+        "title": "Media library",
+        "feature_id": "media_library",
+        "actions": [
+            "Search the RedGIFs library by tag/niche, creator, or text",
+            "Collect from RedGIFs with the optional sidecar",
+            "Play a preview or the full video when the keyholder grants it",
+        ],
+    },
     "ground-rules": {
         "title": "Ground rules",
         "feature_id": "ground_rules",

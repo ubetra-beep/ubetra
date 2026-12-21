@@ -40,7 +40,10 @@ jobs:
           cache: pip
 
       - name: Install
-        run: pip install -r requirements.txt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          pip install -r requirements.txt
 
       - name: Start app
         run: |
@@ -53,6 +56,9 @@ jobs:
       - name: Settings access
         run: python scripts/test_settings_access.py
 
+      - name: Media plugin
+        run: python scripts/test_media_plugin.py
+
       - name: Stop app
         if: always()
         run: kill "$(cat /tmp/ubetra.pid)" 2>/dev/null || true
@@ -62,6 +68,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Prepare env
         run: |
@@ -78,6 +89,9 @@ jobs:
 
       - name: Settings access
         run: python3 scripts/test_settings_access.py
+
+      - name: Media plugin
+        run: python3 scripts/test_media_plugin.py
 
       - name: Compose logs on failure
         if: failure()
