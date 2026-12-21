@@ -1861,6 +1861,10 @@ def _migrate_1_14(conn) -> None:
   }
   if "check_in_invite_posted_at" not in dynamic_columns:
     conn.execute(text("ALTER TABLE dynamics ADD COLUMN check_in_invite_posted_at DATETIME"))
+  if "sub_can_manage_settings" not in dynamic_columns:
+    conn.execute(
+      text("ALTER TABLE dynamics ADD COLUMN sub_can_manage_settings BOOLEAN DEFAULT 0")
+    )
 
   tables = {
     row[0]

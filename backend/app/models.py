@@ -330,6 +330,8 @@ class Dynamic(Base):
     assistant_extra_instructions: Mapped[str] = mapped_column(Text, default="")
     # JSON map of AI tool id → ai_services.id (per-tool provider routing)
     ai_tool_routes: Mapped[str] = mapped_column(Text, default="{}")
+    # After a partner joins, the keyholder may let the submissive manage app/AI settings
+    sub_can_manage_settings: Mapped[bool] = mapped_column(Boolean, default=False)
     # JSON: { enabled, rules: [{ tag, goal_id, requirement_type, add }] }
     auto_punish_rules: Mapped[str] = mapped_column(Text, default="")
     # JSON: keyholder training-regimen assistant session

@@ -49,7 +49,7 @@ from ..services.tracking_calendar import build_tracking_calendar
 
 from ..services.org_tracking_prefs import prefs_for_dynamic, serialize_org_tracking_prefs
 
-from ..services.settings_policy import is_dominant
+from ..services.settings_policy import can_manage_settings, is_dominant
 
 from ..timeutil import as_naive_utc
 
@@ -394,11 +394,11 @@ def update_tracking_prefs(
     db: Annotated[Session, Depends(get_db)],
 ) -> OrgTrackingPrefsOut:
     membership = get_membership(dynamic_id, user, db)
-    if membership.role != PartnerRole.dominant:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the dominant can change tracking preferences")
     dynamic = db.get(Dynamic, dynamic_id)
     if dynamic is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dynamic not found")
+    if not can_manage_settings(db, membership, dynamic):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the dominant can change tracking preferences")
     current = prefs_for_dynamic(dynamic)["raw"]
     for key, val in (payload.fields or {}).items():
         if key in current["fields"]:

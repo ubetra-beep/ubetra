@@ -14,6 +14,7 @@ from ..schemas import (
     DynamicOut,
     DynamicPolicyOut,
     DynamicPolicyUpdate,
+    DynamicRoleUpdate,
     MenuSummariesOut,
     PartnerOut,
     PartnerUsernameUpdate,
@@ -28,7 +29,14 @@ from ..services.features import (
     parse_enabled_features,
     serialize_enabled_features,
 )
-from ..services.settings_policy import DOM_CONTROLLED_SETTING_KEYS, apply_setting, is_dominant, policy_snapshot
+from ..services.settings_policy import (
+    DOM_CONTROLLED_SETTING_KEYS,
+    apply_setting,
+    can_manage_settings,
+    is_dominant,
+    is_dynamic_paired,
+    policy_snapshot,
+)
 from ..services.llm import PROVIDER_CATALOG, is_llm_configured, mask_api_key, resolve_llm_config_for_dynamic
 from .auth import apply_username
 
@@ -110,6 +118,30 @@ def create_dynamic(
         db.query(Dynamic)
         .options(_MEMBERSHIPS_WITH_USERS)
         .filter(Dynamic.id == dynamic.id)
+        .one()
+    )
+    return _dynamic_to_out(dynamic, user.id)
+
+
+@router.patch("/{dynamic_id}/role", response_model=DynamicOut)
+def update_own_role(
+    dynamic_id: str,
+    payload: DynamicRoleUpdate,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> DynamicOut:
+    membership = get_membership(dynamic_id, user, db)
+    if is_dynamic_paired(db, dynamic_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Role can only be changed before a partner joins",
+        )
+    membership.role = payload.role
+    db.commit()
+    dynamic = (
+        db.query(Dynamic)
+        .options(_MEMBERSHIPS_WITH_USERS)
+        .filter(Dynamic.id == dynamic_id)
         .one()
     )
     return _dynamic_to_out(dynamic, user.id)
@@ -313,7 +345,7 @@ def update_dynamic_features(
         if pair:
             selected.add(pair)
 
-    if not is_dominant(membership):
+    if not can_manage_settings(db, membership, dynamic):
         # Sub may only toggle partner_enableable features; other flags stay as-is.
         current = parse_enabled_features(dynamic.enabled_features)
         partner_ids = {
@@ -351,7 +383,8 @@ def get_dynamic_policy(
     if dynamic is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dynamic not found")
     snap = policy_snapshot(dynamic)
-    locked = [] if is_dominant(membership) else sorted(
+    manage = can_manage_settings(db, membership, dynamic)
+    locked = [] if manage else sorted(
         {
             *DOM_CONTROLLED_SETTING_KEYS,
             *[
@@ -364,6 +397,9 @@ def get_dynamic_policy(
     )
     return DynamicPolicyOut(
         you_are_dominant=is_dominant(membership),
+        can_manage_settings=manage,
+        partner_joined=is_dynamic_paired(db, dynamic_id),
+        sub_can_manage_settings=bool(getattr(dynamic, "sub_can_manage_settings", False)),
         chastity_sub_can_delete_breaks=snap["chastity_sub_can_delete_breaks"],
         chastity_auto_relock_after_orgasm=snap.get("chastity_auto_relock_after_orgasm", True),
         chastity_unlock_presets=snap.get("chastity_unlock_presets") or [],
@@ -391,14 +427,46 @@ def update_dynamic_policy(
     db: Annotated[Session, Depends(get_db)],
 ) -> DynamicPolicyOut:
     membership = get_membership(dynamic_id, user, db)
-    if not is_dominant(membership):
+    dynamic = db.get(Dynamic, dynamic_id)
+    if dynamic is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dynamic not found")
+    if payload.sub_can_manage_settings is not None:
+        if not is_dominant(membership):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the keyholder can change who manages settings",
+            )
+        if not is_dynamic_paired(db, dynamic_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invite a partner before changing submissive settings access",
+            )
+        dynamic.sub_can_manage_settings = bool(payload.sub_can_manage_settings)
+        post_system_event(
+            db,
+            dynamic_id,
+            membership,
+            (
+                "allowed the submissive to manage app and AI settings"
+                if dynamic.sub_can_manage_settings
+                else "restricted app and AI settings to the keyholder"
+            ),
+        )
+    other_fields = any(
+        value is not None
+        for value in (
+            payload.task_push_enabled,
+            payload.task_reminder_offsets,
+            payload.task_complete_notify,
+            payload.task_completed_history_days,
+            payload.ml_censor_mode,
+        )
+    )
+    if other_fields and not can_manage_settings(db, membership, dynamic):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the keyholder can change these settings",
         )
-    dynamic = db.get(Dynamic, dynamic_id)
-    if dynamic is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dynamic not found")
     if payload.task_push_enabled is not None:
         apply_setting(db, dynamic, setting_key="tasks.push_enabled", value=payload.task_push_enabled)
     if payload.task_reminder_offsets is not None:
