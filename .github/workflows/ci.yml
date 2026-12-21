@@ -69,10 +69,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
       - name: Install ffmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install test deps
+        run: pip install -r requirements.txt -r plugins/media-collector/requirements.txt
 
       - name: Prepare env
         run: |
@@ -91,7 +99,7 @@ jobs:
         run: python3 scripts/test_settings_access.py
 
       - name: Media plugin
-        run: python3 scripts/test_media_plugin.py
+        run: python scripts/test_media_plugin.py
 
       - name: Compose logs on failure
         if: failure()
