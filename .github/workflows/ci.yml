@@ -50,6 +50,9 @@ jobs:
       - name: Smoke
         run: python scripts/ci_smoke.py
 
+      - name: Settings access
+        run: python scripts/test_settings_access.py
+
       - name: Stop app
         if: always()
         run: kill "$(cat /tmp/ubetra.pid)" 2>/dev/null || true
@@ -72,6 +75,9 @@ jobs:
 
       - name: Smoke
         run: python3 scripts/ci_smoke.py
+
+      - name: Settings access
+        run: python3 scripts/test_settings_access.py
 
       - name: Compose logs on failure
         if: failure()

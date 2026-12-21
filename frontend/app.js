@@ -1,7 +1,7 @@
 const API = "/api";
 const TOKEN_KEY = "ubetra_token";
 /** Keep in sync with frontend/sw.js CACHE when shipping UI. */
-const CLIENT_SW_CACHE = "ubetra-v164";
+const CLIENT_SW_CACHE = "ubetra-v165";
 const THEME_KEY = "ubetra_theme";
 const THEME_OPTIONS = [
   { id: "midnight", label: "Midnight", themeColor: "#1a1a1a", swatchA: "#c084fc", swatchB: "#a855f7" },
@@ -6376,9 +6376,10 @@ function renderOnboarding() {
         api(`/dynamics/${status.dynamic_id}/features`)
           .then((features) => {
             loadedFeatures = features;
-            const you = (state.dynamics || []).find((d) => d.id === status.dynamic_id)
-              ?.partners?.find((p) => p.is_you);
-            const youAreDom = you?.role !== "submissive";
+            const dynamic = (state.dynamics || []).find((d) => d.id === status.dynamic_id);
+            const you = dynamic?.partners?.find((p) => p.is_you);
+            const unpaired = (dynamic?.partners || []).length < 2;
+            const youAreDom = unpaired || you?.role !== "submissive";
             indexHost.replaceChildren(buildFeatureIndex(features, {
               checksOut: checks,
               youAreDominant: youAreDom,
@@ -22766,6 +22767,7 @@ function renderAiRoutingSettings() {
     api("/settings/llm/providers"),
   ])
     .then(([routing]) => {
+      const canManage = routing.can_manage_settings !== false;
       const error = el("div", { className: "error hidden" });
       const status = el("p", { className: "muted" });
       const stack = el("div", { className: "stack" }, [
@@ -22776,7 +22778,9 @@ function renderAiRoutingSettings() {
         }, "← Settings"),
         el("h1", {}, "Advanced AI routing"),
         el("p", { className: "muted" },
-          "Assign a named AI connection to each tool. Labels in red need a service assigned (or a recommended provider added). Keyholder only."
+          canManage
+            ? "Assign a named AI connection to each tool. Labels in red need a service assigned (or a recommended provider added)."
+            : "Assign a named AI connection to each tool. Labels in red need a service assigned (or a recommended provider added). The keyholder manages this after a partner joins, unless they allow you to edit settings."
         ),
         error,
         status,
@@ -22792,6 +22796,7 @@ function renderAiRoutingSettings() {
           if (svc.id === tool.service_id) opt.selected = true;
           select.appendChild(opt);
         });
+        select.disabled = !canManage;
         select.addEventListener("change", () => {
           drafts[tool.tool_id] = select.value;
         });
@@ -22833,25 +22838,27 @@ function renderAiRoutingSettings() {
         stack.appendChild(card);
       });
 
-      stack.appendChild(el("button", {
-        type: "button",
-        className: "primary-btn",
-        onClick: async () => {
-          error.classList.add("hidden");
-          try {
-            const updated = await api(`/settings/ai-routing${q}`, {
-              method: "PUT",
-              body: JSON.stringify({ routes: drafts }),
-            });
-            status.textContent = `Saved ${Object.keys(updated.routes || {}).length} route(s).`;
-            showToast("AI routing saved");
-            renderAiRoutingSettings();
-          } catch (err) {
-            error.textContent = err.message;
-            error.classList.remove("hidden");
-          }
-        },
-      }, "Save tool assignments"));
+      if (canManage) {
+        stack.appendChild(el("button", {
+          type: "button",
+          className: "primary-btn",
+          onClick: async () => {
+            error.classList.add("hidden");
+            try {
+              const updated = await api(`/settings/ai-routing${q}`, {
+                method: "PUT",
+                body: JSON.stringify({ routes: drafts }),
+              });
+              status.textContent = `Saved ${Object.keys(updated.routes || {}).length} route(s).`;
+              showToast("AI routing saved");
+              renderAiRoutingSettings();
+            } catch (err) {
+              error.textContent = err.message;
+              error.classList.remove("hidden");
+            }
+          },
+        }, "Save tool assignments"));
+      }
 
       setViewContent(stack);
     })
@@ -22927,7 +22934,13 @@ function renderSettings() {
     .then(([settings, providers, assistantSettings, tones, dynamics, googleStatus, policy, featuresBundle, androidApp, autoPunish, goalsData, tagData]) => {
       if (dynamics.length) state.dynamics = dynamics;
       const providerMap = Object.fromEntries(providers.map((p) => [p.id, p]));
-      const isSubmissive = !!(policy && policy.you_are_dominant === false);
+      const isSubmissiveRole = !!(policy && policy.you_are_dominant === false);
+      const canManageSettings = !policy
+        ? true
+        : (typeof policy.can_manage_settings === "boolean"
+          ? policy.can_manage_settings
+          : !isSubmissiveRole);
+      const isSubmissive = !!(policy && !canManageSettings);
       const draft = createSettingsSaveBar({ isSubmissive });
       const error = el("div", { className: "error hidden" });
       const status = el("p", { className: "muted" });
@@ -23472,6 +23485,87 @@ function renderSettings() {
       stack.appendChild(buildEdgeGuardCard(initialDynamicId));
       if (policy?.you_are_dominant && initialDynamicId) {
         stack.appendChild(buildEdgeGuardManageCard(initialDynamicId));
+      }
+
+      if (policy && initialDynamicId && policy.partner_joined === false) {
+        const roleSelect = el("select");
+        [
+          ["dominant", "Dominant"],
+          ["submissive", "Submissive"],
+        ].forEach(([value, label]) => {
+          const option = el("option", { value }, label);
+          if ((policy.you_are_dominant && value === "dominant") || (!policy.you_are_dominant && value === "submissive")) {
+            option.selected = true;
+          }
+          roleSelect.appendChild(option);
+        });
+        const roleStatus = el("p", { className: "muted" });
+        const roleError = el("div", { className: "error hidden" });
+        stack.appendChild(el("div", { className: "card stack" }, [
+          el("h2", {}, "Your role"),
+          el("p", { className: "muted" }, "No partner has joined yet. You can switch Dominant or Submissive while you finish setup. Settings stay available until someone joins."),
+          el("label", {}, ["Account type", roleSelect]),
+          el("button", {
+            type: "button",
+            className: "primary-btn",
+            onClick: async () => {
+              roleError.classList.add("hidden");
+              try {
+                await api(`/dynamics/${initialDynamicId}/role`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ role: roleSelect.value }),
+                });
+                state.dynamics = await api("/dynamics");
+                roleStatus.textContent = "Role updated.";
+                showToast("Role updated");
+                renderSettings();
+              } catch (err) {
+                roleError.textContent = err.message;
+                roleError.classList.remove("hidden");
+              }
+            },
+          }, "Save role"),
+          roleStatus,
+          roleError,
+        ]));
+      }
+
+      if (policy?.you_are_dominant && policy.partner_joined && initialDynamicId) {
+        const allowSubSettings = el("input", { type: "checkbox" });
+        allowSubSettings.checked = !!policy.sub_can_manage_settings;
+        const accessStatus = el("p", { className: "muted" });
+        const accessError = el("div", { className: "error hidden" });
+        stack.appendChild(el("div", { className: "card stack" }, [
+          el("h2", {}, "Submissive settings access"),
+          el("p", { className: "muted" }, "When this is off, your partner can request setting changes and you approve them in Chat. Turn it on if they should manage app, AI, and technical settings themselves."),
+          el("label", { className: "checkbox-label" }, [
+            allowSubSettings,
+            " Allow the submissive to manage settings",
+          ]),
+          el("button", {
+            type: "button",
+            className: "primary-btn",
+            onClick: async () => {
+              accessError.classList.add("hidden");
+              try {
+                const updated = await api(`/dynamics/${initialDynamicId}/policy`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ sub_can_manage_settings: allowSubSettings.checked }),
+                });
+                allowSubSettings.checked = !!updated.sub_can_manage_settings;
+                accessStatus.textContent = updated.sub_can_manage_settings
+                  ? "Your partner can manage settings."
+                  : "Settings stay restricted to the keyholder.";
+                showToast("Settings access saved");
+              } catch (err) {
+                accessError.textContent = err.message;
+                accessError.classList.remove("hidden");
+              }
+            },
+          }, "Save settings access"),
+          accessStatus,
+          accessError,
+        ]));
       }
 
       const usernameInput = el("input", {
@@ -24159,7 +24253,11 @@ function renderSettings() {
       llmBody.appendChild(aiConnCard);
       stack.appendChild(llmCard);
 
-      const assistantDomOnly = !!(assistantSettings.dynamic_id && assistantSettings.you_are_dominant === false);
+      const assistantDomOnly = !!(assistantSettings.dynamic_id && (
+        typeof assistantSettings.can_manage_settings === "boolean"
+          ? assistantSettings.can_manage_settings === false
+          : assistantSettings.you_are_dominant === false
+      ));
       const assistantToneBlock = lockedSettingsWrap({
         locked: assistantDomOnly,
         children: el("div", { className: "stack" }, [
@@ -24284,7 +24382,7 @@ function renderSettings() {
           return "Assistant settings saved";
         },
       });
-      if (!isSubmissive && initialDynamicId && optionalFeatureEnabled(featuresBundle, "punishment")) {
+      if (!isSubmissiveRole && initialDynamicId && optionalFeatureEnabled(featuresBundle, "punishment")) {
         const autoOn = el("input", { type: "checkbox" });
         autoOn.checked = !!autoPunish?.enabled;
         const autoStatus = el("p", { className: "muted" });
@@ -24672,7 +24770,7 @@ function renderSettings() {
             : el("p", { className: "muted" }, "Join a dynamic to configure chat."),
           privacyStatus,
           lockedSettingsWrap({
-            locked: !!(policy && !policy.you_are_dominant),
+            locked: !!(policy && !canManageSettings),
             children: el("label", { className: "checkbox-label" }, [retainHistory, " Keep forever on server (no auto-delete)"]),
           }),
           el("label", {}, ["Server cache duration (offline & multi-device sync)", expireHours]),
@@ -24687,11 +24785,11 @@ function renderSettings() {
           }, "Android Chrome / Edge setup tips"),
           pushDeviceStatus,
           lockedSettingsWrap({
-            locked: !!(policy && !policy.you_are_dominant),
+            locked: !!(policy && !canManageSettings),
             children: el("label", { className: "checkbox-label" }, [systemEvents, " Show activity log in chat (tasks, tracking, chastity…)"]),
           }),
           lockedSettingsWrap({
-            locked: !!(policy && !policy.you_are_dominant),
+            locked: !!(policy && !canManageSettings),
             children: el("label", { className: "checkbox-label" }, [clearDomOnly, " Only keyholder can clear chat (legacy)"]),
           }),
           el("p", { className: "muted" }, "Clear-all is available to both partners. Messages stay in trash for 7 days (Chat ⋯ → Recover), then they are permanently deleted. This checkbox no longer blocks clear-all."),
@@ -24877,13 +24975,13 @@ function renderSettings() {
           el("p", { className: "muted" }, "Same index as onboarding. Hide modules you are not using; core setup stays on."),
           buildFeatureIndex(featuresBundle, {
             checksOut: featureChecks,
-            youAreDominant: !!(policy && policy.you_are_dominant),
-            showPresets: !!(policy && policy.you_are_dominant),
+            youAreDominant: canManageSettings,
+            showPresets: canManageSettings,
           }),
           featureStatus,
           featureError,
         ]);
-        if (!policy?.you_are_dominant) {
+        if (!canManageSettings) {
           featureCard.appendChild(el("p", { className: "muted" }, "Change features below, then Submit settings change to ask your keyholder."));
         }
         stack.appendChild(featureCard);
@@ -24968,7 +25066,7 @@ function renderSettings() {
             orgPrefsCard.appendChild(metricsHost);
             orgPrefsCard.appendChild(orgPrefsStatus);
             orgPrefsCard.appendChild(orgPrefsError);
-            if (!policy?.you_are_dominant) {
+            if (!canManageSettings) {
               Object.values(fieldChecks).forEach((box) => { box.disabled = true; });
               Object.values(metricChecks).forEach((box) => { box.disabled = true; });
               orgPrefsCard.appendChild(el("p", { className: "muted" }, "Only the keyholder can change these preferences."));
@@ -25079,7 +25177,7 @@ function renderSettings() {
           el("h2", {}, "Chastity policy"),
           el("p", { className: "muted" }, "Unlock logs, locking again after an orgasm, and one-tap unlock presets."),
           lockedSettingsWrap({
-            locked: !policy.you_are_dominant,
+            locked: !canManageSettings,
             children: el("div", { className: "stack" }, [
               el("label", { className: "checkbox-label" }, [
                 allowDelete,
@@ -25108,7 +25206,7 @@ function renderSettings() {
           chastityStatus,
           chastityError,
         ]);
-        if (!policy.you_are_dominant) {
+        if (!canManageSettings) {
           chastityCard.appendChild(el("p", { className: "muted" }, "Change this, then Submit settings change to request approval."));
         }
         stack.appendChild(chastityCard);
@@ -25309,6 +25407,8 @@ function renderSettings() {
         "Log out": "You",
         "Support the project": "You",
         "Your dynamics": "This dynamic",
+        "Your role": "This dynamic",
+        "Submissive settings access": "This dynamic",
         "Start or join a dynamic": "This dynamic",
         "Application features": "This dynamic",
         "Auto punish": "This dynamic",

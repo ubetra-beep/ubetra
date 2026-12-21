@@ -11,6 +11,7 @@ from ..auth import get_current_user, get_membership
 from ..database import get_db
 from ..models import Dynamic, FeelingCheckIn, FeelingCheckInSelection, Membership, User
 from ..services.chat_events import post_activity_event
+from ..services.settings_policy import can_manage_settings
 from ..services.feelings import (
     checkin_out,
     create_checkin,
@@ -134,14 +135,14 @@ def update_feelings_settings(
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
     membership = get_membership(dynamic_id, user, db)
-    if membership.role.value != "dominant":
+    dynamic = db.get(Dynamic, dynamic_id)
+    if dynamic is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dynamic not found")
+    if not can_manage_settings(db, membership, dynamic):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the keyholder can change feelings settings",
         )
-    dynamic = db.get(Dynamic, dynamic_id)
-    if dynamic is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dynamic not found")
     dynamic.feelings_prompt_mode = payload.prompt_mode
     dynamic.feelings_require_end_of_day = payload.require_end_of_day
     dynamic.feelings_prompt_after_events = bool(payload.prompt_after_events)

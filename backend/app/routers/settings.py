@@ -44,7 +44,7 @@ from ..services.llm import (
     pick_llm_dynamic,
     sync_user_llm_to_shared_dynamics,
 )
-from ..services.settings_policy import is_dominant, require_dom_for_setting
+from ..services.settings_policy import can_manage_settings, is_dominant, require_dom_for_setting
 
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -240,6 +240,7 @@ def test_llm_connection(
 
 def _assistant_settings_out(
     user: User,
+    db: Session,
     *,
     dynamic: Dynamic | None = None,
     membership: Membership | None = None,
@@ -259,6 +260,7 @@ def _assistant_settings_out(
         extra_instructions=extra,
         include_tracking=bool(user.assistant_include_tracking),
         you_are_dominant=is_dominant(membership) if membership else True,
+        can_manage_settings=can_manage_settings(db, membership, dynamic) if membership else True,
         dynamic_id=dynamic.id if dynamic else None,
         ai_enabled=bool(getattr(user, "ai_enabled", True)),
         share_flags=AiShareFlags(**parse_ai_share_flags(getattr(user, "ai_share_flags", None))),
@@ -293,7 +295,7 @@ def get_assistant_settings(
         )
         if membership:
             dynamic = db.get(Dynamic, membership.dynamic_id)
-    return _assistant_settings_out(user, dynamic=dynamic, membership=membership)
+    return _assistant_settings_out(user, db, dynamic=dynamic, membership=membership)
 
 
 @router.put("/assistant", response_model=AssistantSettingsOut)
@@ -323,13 +325,13 @@ def update_assistant_settings(
 
     # Tone / extra instructions are keyholder-controlled for the dynamic.
     if dynamic is not None and membership is not None:
-        if not is_dominant(membership):
+        if not can_manage_settings(db, membership, dynamic):
             # Sub may only change personal tracking visibility
             user.assistant_include_tracking = payload.include_tracking
             db.commit()
             db.refresh(user)
-            return _assistant_settings_out(user, dynamic=dynamic, membership=membership)
-        require_dom_for_setting(membership, "assistant.tone")
+            return _assistant_settings_out(user, db, dynamic=dynamic, membership=membership)
+        require_dom_for_setting(membership, "assistant.tone", db, dynamic)
         dynamic.assistant_tone = payload.tone
         dynamic.assistant_extra_instructions = payload.extra_instructions.strip()
     else:
@@ -347,7 +349,7 @@ def update_assistant_settings(
     db.refresh(user)
     if dynamic is not None:
         db.refresh(dynamic)
-    return _assistant_settings_out(user, dynamic=dynamic, membership=membership)
+    return _assistant_settings_out(user, db, dynamic=dynamic, membership=membership)
 
 
 def _ai_service_model(data: dict) -> AiServiceOut:
@@ -388,6 +390,14 @@ def _routing_out(db: Session, user: User, dynamic: Dynamic | None) -> AiRoutingO
                 assigned_unknown=assigned_unknown or st.needs_assignment,
             )
         )
+    manage = True
+    if dynamic is not None:
+        membership = (
+            db.query(Membership)
+            .filter(Membership.dynamic_id == dynamic.id, Membership.user_id == user.id)
+            .first()
+        )
+        manage = can_manage_settings(db, membership, dynamic) if membership else True
     return AiRoutingOut(
         dynamic_id=dynamic.id if dynamic else None,
         default_ai_service_id=getattr(user, "default_ai_service_id", None),
@@ -395,6 +405,7 @@ def _routing_out(db: Session, user: User, dynamic: Dynamic | None) -> AiRoutingO
         routes=routes,
         tools=tools,
         services=[_ai_service_model(service_out(s)) for s in services],
+        can_manage_settings=manage,
     )
 
 
@@ -546,7 +557,7 @@ def update_ai_routing(
     if dynamic is None:
         raise HTTPException(status_code=400, detail="Join a dynamic before assigning AI tools.")
     membership = get_membership(dynamic.id, user, db)
-    if not is_dominant(membership):
+    if not can_manage_settings(db, membership, dynamic):
         raise HTTPException(status_code=403, detail="Only the keyholder can assign AI tool routing.")
     for sid in payload.routes.values():
         if not sid:

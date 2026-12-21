@@ -164,6 +164,10 @@ class DynamicJoin(BaseModel):
     display_name: str | None = Field(default=None, max_length=64)
 
 
+class DynamicRoleUpdate(BaseModel):
+    role: PartnerRole
+
+
 class PartnerOut(BaseModel):
     id: str
     display_name: str
@@ -772,6 +776,9 @@ class SettingsRequestResolve(BaseModel):
 
 class DynamicPolicyOut(BaseModel):
     you_are_dominant: bool
+    can_manage_settings: bool = True
+    partner_joined: bool = False
+    sub_can_manage_settings: bool = False
     chastity_sub_can_delete_breaks: bool
     chastity_auto_relock_after_orgasm: bool = True
     chastity_unlock_presets: list[dict] = Field(default_factory=list)
@@ -796,6 +803,7 @@ class DynamicPolicyUpdate(BaseModel):
     task_complete_notify: bool | None = None
     task_completed_history_days: int | None = None
     ml_censor_mode: str | None = None
+    sub_can_manage_settings: bool | None = None
 
 
 class PushPublicKeyOut(BaseModel):
@@ -1147,6 +1155,7 @@ class AiRoutingOut(BaseModel):
     routes: dict[str, str] = Field(default_factory=dict)
     tools: list[AiToolStatusOut] = Field(default_factory=list)
     services: list[AiServiceOut] = Field(default_factory=list)
+    can_manage_settings: bool = True
 
 
 class ActOfSubmissionOut(BaseModel):
@@ -2032,6 +2041,7 @@ class AssistantSettingsOut(BaseModel):
     extra_instructions: str
     include_tracking: bool
     you_are_dominant: bool = True
+    can_manage_settings: bool = True
     dynamic_id: str | None = None
     ai_enabled: bool = True
     share_flags: AiShareFlags = Field(default_factory=AiShareFlags)

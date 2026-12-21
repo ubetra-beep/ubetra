@@ -8,7 +8,8 @@ UBETRA assumes a **Dominant / keyholder** and a **Submissive** in each dynamic. 
 
 | Area | Dominant | Submissive |
 |------|----------|------------|
-| Dom-controlled settings | Apply immediately | **Submit settings change** → Dom approves in chat |
+| Dom-controlled settings | Apply immediately | **Submit settings change** → Dom approves in chat, unless the keyholder allows the submissive to manage settings |
+| Setup before a partner joins | Full settings access | Full settings access, and may switch Dominant / Submissive |
 | Ground rules | Approves | Proposes (pending) |
 | Chastity | Enable/disable per Sub, goals, timers | Propose lock limits; break deletes if allowed |
 | Tasks | Create / assign / approve | Request; complete approved |
@@ -30,6 +31,8 @@ UBETRA assumes a **Dominant / keyholder** and a **Submissive** in each dynamic. 
 - Chastity “Sub can delete breaks”  
 
 When a Sub saves one of these, a **settings request** appears in Chat for the Dom to approve or deny.
+
+Until a partner joins, the person who created the dynamic can change these settings and can switch their role. After a partner joins, the keyholder can turn on **Allow the submissive to manage settings** in Settings → This dynamic.
 
 Full map: [Features & Settings](Features-and-Settings).
 

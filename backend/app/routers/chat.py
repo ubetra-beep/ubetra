@@ -196,20 +196,20 @@ def update_chat_settings(
     was_retain = bool(dynamic.chat_retain_history)
 
     if payload.retain_history is not None and payload.retain_history != was_retain:
-        require_dom_for_setting(membership, "chat.retain_history")
+        require_dom_for_setting(membership, "chat.retain_history", db, dynamic)
         dynamic.chat_retain_history = payload.retain_history
     if payload.system_events is not None and payload.system_events != bool(
         getattr(dynamic, "chat_system_events", True)
     ):
-        require_dom_for_setting(membership, "chat.system_events")
+        require_dom_for_setting(membership, "chat.system_events", db, dynamic)
         dynamic.chat_system_events = payload.system_events
     if payload.chastity_sub_can_delete_breaks is not None:
-        require_dom_for_setting(membership, "chastity.sub_can_delete_breaks")
+        require_dom_for_setting(membership, "chastity.sub_can_delete_breaks", db, dynamic)
         dynamic.chastity_sub_can_delete_breaks = payload.chastity_sub_can_delete_breaks
     if payload.clear_dom_only is not None and payload.clear_dom_only != bool(
         getattr(dynamic, "chat_clear_dom_only", False)
     ):
-        require_dom_for_setting(membership, "chat.clear_dom_only")
+        require_dom_for_setting(membership, "chat.clear_dom_only", db, dynamic)
         dynamic.chat_clear_dom_only = bool(payload.clear_dom_only)
     if payload.e2e_enabled is not None:
         dynamic.chat_e2e_enabled = payload.e2e_enabled

@@ -400,14 +400,16 @@ def update_chastity_policy(
 ) -> ChastitySettingsOut:
     require_chastity_feature(db, dynamic_id)
     membership = get_membership(dynamic_id, user, db)
-    if not is_dominant(membership):
+    dynamic = db.get(Dynamic, dynamic_id)
+    if dynamic is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dynamic not found")
+    from ..services.settings_policy import can_manage_settings
+
+    if not can_manage_settings(db, membership, dynamic):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the keyholder can change chastity policy.",
         )
-    dynamic = db.get(Dynamic, dynamic_id)
-    if dynamic is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dynamic not found")
     if payload.sub_can_delete_breaks is not None:
         dynamic.chastity_sub_can_delete_breaks = payload.sub_can_delete_breaks
         post_system_event(
