@@ -1,6 +1,7 @@
 # Sidebar
 
 **[Home](Home)**  
+**[How to](How-to)**  
 **[Getting Started](Getting-Started)**  
 **[Onboarding](Onboarding)**  
 **[Features & Settings](Features-and-Settings)**  
@@ -13,6 +14,7 @@
 **[Tracking](Tracking)**  
 **[Chat](Chat)**  
 **[Playtime](Playtime)**  
+**[Marbles](Marbles)**  
 **[Settings](Settings)**  
 **[Roles & Permissions](Roles-and-Permissions)**  
 **[Self-Hosting](Self-Hosting)**

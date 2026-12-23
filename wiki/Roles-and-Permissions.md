@@ -9,7 +9,8 @@ UBETRA assumes a **Dominant / keyholder** and a **Submissive** in each dynamic. 
 | Area | Dominant | Submissive |
 |------|----------|------------|
 | Dom-controlled settings | Apply immediately | **Submit settings change** → Dom approves in chat, unless the keyholder allows the submissive to manage settings |
-| Setup before a partner joins | Full settings access | Full settings access, and may switch Dominant / Submissive |
+| Setup before a partner joins | Full settings access | Full settings access, including Advanced AI routing, and may switch Dominant / Submissive |
+| Marbles | Turn **Game on**, pull, bag setup | View the bag; adjust counts when the game is on |
 | Ground rules | Approves | Proposes (pending) |
 | Chastity | Enable/disable per Sub, goals, timers | Propose lock limits; break deletes if allowed |
 | Tasks | Create / assign / approve | Request; complete approved |
@@ -32,7 +33,7 @@ UBETRA assumes a **Dominant / keyholder** and a **Submissive** in each dynamic. 
 
 When a Sub saves one of these, a **settings request** appears in Chat for the Dom to approve or deny.
 
-Until a partner joins, the person who created the dynamic can change these settings and can switch their role. After a partner joins, the keyholder can turn on **Allow the submissive to manage settings** in Settings → This dynamic.
+Until a partner joins, the person who created the dynamic can change these settings, including Advanced AI routing and interview models, and can switch their role. After a partner joins, restricted access is the default. The keyholder can turn **Allow the submissive to manage settings** on or off in Settings → This dynamic.
 
 Full map: [Features & Settings](Features-and-Settings).
 
