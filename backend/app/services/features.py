@@ -131,6 +131,13 @@ OPTIONAL_FEATURES = {
         "default_enabled": False,
         "partner_enableable": True,
     },
+    "media_library": {
+        "title": "Media library",
+        "section": "playtime",
+        "blurb": "RedGIFs library with tag/niche search and an optional collector.",
+        "default_enabled": False,
+        "partner_enableable": True,
+    },
     "journal": {
         "title": "Journal",
         "section": "tracking",

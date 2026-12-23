@@ -37,6 +37,7 @@ FEATURE_PATHS = {
     "acts": "/acts",
     "scene_workshop": "/assistant",
     "manga_comics": "/manga",
+    "media_library": "/media",
     "sleep_tracking": "/sleep",
     "cycle_tracking": "/cycle",
     "image_vault": "/vault",

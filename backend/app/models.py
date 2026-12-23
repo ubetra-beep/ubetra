@@ -344,6 +344,8 @@ class Dynamic(Base):
     assistant_permissions: Mapped[str] = mapped_column(Text, default="")
     # Last time a quarterly relationship check-in invite was posted to Chat
     check_in_invite_posted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # When True, a paired submissive may stream full Media Library videos
+    media_full_playback: Mapped[bool] = mapped_column(Boolean, default=False)
 
     memberships: Mapped[list["Membership"]] = relationship(
         back_populates="dynamic",

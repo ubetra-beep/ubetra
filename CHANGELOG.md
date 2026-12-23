@@ -8,9 +8,10 @@ Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be 
 ### Added
 - Before a partner joins, the person setting up a dynamic can change app and AI settings (including Advanced AI routing and interview models) even if they signed up as submissive, and can switch Dominant / Submissive
 - After a partner joins, the keyholder can allow or restrict the submissive’s ability to manage those settings
+- Optional Media library: RedGIFs tag/niche search, collector sidecar (`docker compose --profile media`), and Domme-gated preview vs full playback
 
 ### Changed
-- Service worker cache `ubetra-v165`
+- Service worker cache `ubetra-v166`
 
 ## [1.18] — 2026-10-20
 

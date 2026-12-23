@@ -32,6 +32,7 @@ from .routers import (
     kiosk,
     manga,
     instructor,
+    media,
     onboarding,
     org_tracking,
     history_dashboard,
@@ -93,6 +94,7 @@ app.include_router(sleep.callback_router, prefix="/api")
 app.include_router(cycle.router, prefix="/api")
 app.include_router(kiosk.router, prefix="/api")
 app.include_router(instructor.router, prefix="/api")
+app.include_router(media.router, prefix="/api")
 app.include_router(manga.router, prefix="/api")
 app.include_router(push.router, prefix="/api")
 app.include_router(settings_router.router, prefix="/api")
