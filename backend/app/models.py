@@ -960,6 +960,33 @@ class ChastityBreak(Base):
     lockup: Mapped[ChastityLockup] = relationship(back_populates="breaks")
 
 
+class ChastitySleepNight(Base):
+    """Manual or auto sleep-lock state for one night ending on night_date."""
+
+    __tablename__ = "chastity_sleep_nights"
+    __table_args__ = (
+        UniqueConstraint(
+            "dynamic_id",
+            "membership_id",
+            "night_date",
+            name="uq_chastity_sleep_night",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    dynamic_id: Mapped[str] = mapped_column(ForeignKey("dynamics.id"), index=True)
+    membership_id: Mapped[str] = mapped_column(ForeignKey("memberships.id"), index=True)
+    night_date: Mapped[str] = mapped_column(String(10), index=True)
+    # unlocked | locked
+    status: Mapped[str] = mapped_column(String(16), default="locked")
+    # manual | auto | implicit
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    lockup_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    break_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class RelationshipCheckIn(Base):
     """Shared LLM review of interviews, ground rules, and tracking logs."""
 

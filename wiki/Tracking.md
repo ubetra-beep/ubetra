@@ -2,7 +2,7 @@
 
 Route: `/#/dynamic/{id}/track`
 
-Hub for history, chastity, orgasm logging, feelings, sleep, cycle, punishment, journaling, and the image vault.
+Hub for history, chastity, orgasm logging, feelings, sleep, cycle, punishment, journaling, and the image vault. The hub calendar lists chastity, orgasm, and feelings events; tap a dot to see that day’s events.
 
 ![Tracking hub — Dom](images/11-tracking-hub.png)
 
@@ -28,7 +28,8 @@ Calendar of full / partial / free lock days. When a night of sleep is tied to th
 
 - Ring color: **red** under 6.6h · **yellow** 6.6–7.2h · **green** over 7.2h  
 - **Solid** ring = slept locked · **dotted** = slept unlocked  
-- Dots under the day: **red** denied / milking / partial-milking · **blue** ruined orgasm · **green** full orgasm  
+- Dots under the day: **red** denied / milking / partial-milking · **blue** ruined orgasm · **green** full orgasm. Tap a dot to see that day’s events
+- After weeks of sleep unlocks, those nights become the default and locked sleep is logged by hand. If locked sleep later becomes the majority, the default flips back  
 
 ![Days in chastity](images/39-chastity-days.png)
 

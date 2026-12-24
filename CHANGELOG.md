@@ -3,6 +3,15 @@
 All notable changes to UBETRA are documented here.
 Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be tagged when the maintainer declares it ready.
 
+## [1.20] — 2026-12-24
+
+### Added
+- Sleep nights follow the recent majority: after weeks of sleep unlocks, unlogged nights get a sleep unlock automatically and locked sleep is the manual log. If locked sleep becomes the majority, the default flips back
+- Tapping a calendar dot shows that day’s events
+
+### Changed
+- Service worker cache `ubetra-v166`
+
 ## [1.19] — 2026-12-21
 
 ### Added

@@ -23,6 +23,7 @@ from .chastity_calendar import (
 from .sleep_nights import group_sleep_nights_by_subject, merged_sleep_intervals
 from .tags import entry_all_tags, entry_matches_selected_tags, tags_to_list
 from ..timeutil import as_naive_utc
+from .sleep_defaults import night_status_map, sleep_default_for_member, sync_sleep_defaults
 from .tracking_events import (
     has_denial_tag,
     has_full_orgasm_tag,
@@ -121,6 +122,7 @@ def build_chastity_days_report(
     since_first: bool = False,
 ) -> dict:
     now = datetime.utcnow()
+    sync_sleep_defaults(db, dynamic_id, now=now)
     tracked_subs = chastity_subs(memberships)
     period_start, period_end, year, since_first, range_start = _chastity_days_bounds(
         db,
@@ -192,15 +194,38 @@ def build_chastity_days_report(
         .all()
     )
     dots_by_member_day: dict[tuple[str, str], set[str]] = defaultdict(set)
+    events_by_member_day: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for entry in tracking_rows:
         tags = entry_all_tags(entry)
-        dots = dots_by_member_day[(entry.for_membership_id, entry.occurred_at.date().isoformat())]
+        day_key = (entry.for_membership_id, entry.occurred_at.date().isoformat())
+        dots = dots_by_member_day[day_key]
         if has_denial_tag(tags) or has_milking_tag(tags):
             dots.add("denied")
         if has_ruined_orgasm_tag(tags):
             dots.add("ruined")
         if has_full_orgasm_tag(tags):
             dots.add("full")
+        title_bits = []
+        kind = "tracking"
+        if has_denial_tag(tags) or has_milking_tag(tags):
+            title_bits.append("Denied / milking")
+            kind = "denied"
+        if has_ruined_orgasm_tag(tags):
+            title_bits.append("Ruined orgasm")
+            kind = "ruined"
+        if has_full_orgasm_tag(tags):
+            title_bits.append("Full orgasm")
+            kind = "full"
+        if not title_bits:
+            title_bits.append("Tracking")
+        events_by_member_day[day_key].append(
+            {
+                "kind": kind,
+                "title": " · ".join(title_bits),
+                "at": entry.occurred_at.isoformat() + "Z",
+                "detail": (entry.notes or "")[:160],
+            }
+        )
 
     day_list = _days_in_range(period_start.date(), period_end.date())
     partners = []
@@ -208,6 +233,8 @@ def build_chastity_days_report(
         days_payload = []
         partial_days = free_days = 0
         whole_days = count_rolling_full_days(lockups, sub.id, until=period_end)
+        night_map = night_status_map(db, dynamic_id, sub, now=now)
+        default_info = sleep_default_for_member(db, dynamic_id, sub, now=now)
         for day in day_list:
             status, locked = calendar_day_status(
                 lockups, sub.id, day, period_end=period_end
@@ -220,15 +247,26 @@ def build_chastity_days_report(
                 free_days += 1
             day_key = (sub.id, day.isoformat())
             sleep_info = sleep_by_member_day.get(day_key)
+            night_info = night_map.get(day.isoformat())
+            sleep_locked = sleep_info["sleep_locked"] if sleep_info else None
+            if night_info:
+                sleep_locked = night_info["status"] == "locked"
             dot_set = dots_by_member_day.get(day_key, set())
+            day_events = sorted(
+                events_by_member_day.get(day_key, []),
+                key=lambda item: item.get("at") or "",
+            )
             days_payload.append(
                 {
                     "date": day.isoformat(),
                     "status": status,
                     "locked_seconds": locked,
                     "sleep_hours": sleep_info["sleep_hours"] if sleep_info else None,
-                    "sleep_locked": sleep_info["sleep_locked"] if sleep_info else None,
+                    "sleep_locked": sleep_locked,
+                    "sleep_night": night_info["status"] if night_info else None,
+                    "sleep_source": night_info["source"] if night_info else None,
                     "sex_dots": [kind for kind in ("denied", "ruined", "full") if kind in dot_set],
+                    "events": day_events,
                 }
             )
         partners.append(
@@ -239,6 +277,9 @@ def build_chastity_days_report(
                 "whole_days": whole_days,
                 "partial_days": partial_days,
                 "free_days": free_days,
+                "sleep_default": (default_info or {}).get("default") or "locked",
+                "sleep_manual_action": (default_info or {}).get("manual_action") or "unlocked",
+                "sleep_default_established": bool((default_info or {}).get("established")),
             }
         )
 
