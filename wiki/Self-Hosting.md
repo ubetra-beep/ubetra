@@ -11,7 +11,7 @@ cp .env.example .env
 # set UBETRA_SECRET_KEY
 python -m venv .venv
 # activate, then:
-pip install -r requirements.txt
+pip install -r requirements.lock
 python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 

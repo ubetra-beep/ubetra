@@ -8,7 +8,7 @@ PWAs (Chrome/Edge) cannot reliably ignore Do Not Disturb or show full-screen inc
 
 On a machine with **Android Studio** (Java + Android SDK):
 
-1. Node 20+
+1. Node 22+
 2. Android Studio Ladybug+ (SDK 35 recommended)
 3. A free [Firebase](https://console.firebase.google.com/) project with **Cloud Messaging** enabled
 4. This repo checked out
