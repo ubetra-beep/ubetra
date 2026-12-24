@@ -420,17 +420,24 @@ def tracking_events_calendar(
     range: Annotated[str, Query()] = "month",
     users: Annotated[str | None, Query(description="Comma-separated membership ids")] = None,
     types: Annotated[str | None, Query(description="chastity,orgasms,feelings")] = None,
+    tz: Annotated[str | None, Query(description="IANA timezone for calendar days")] = None,
+    year: Annotated[int | None, Query()] = None,
+    month: Annotated[int | None, Query()] = None,
 ) -> dict:
     """Unified Tracking hub calendar. Path avoids /tracking/{entry_id} collisions."""
     get_membership(dynamic_id, user, db)
     membership_ids = [x.strip() for x in (users or "").split(",") if x.strip()] or None
     event_types = [x.strip() for x in (types or "").split(",") if x.strip()] or None
+    timezone_name = (tz or "").strip() or (getattr(user, "timezone", None) or "")
     return build_tracking_calendar(
         db,
         dynamic_id,
         range_key=range,
         membership_ids=membership_ids,
         event_types=event_types,
+        timezone_name=timezone_name,
+        year=year,
+        month=month,
     )
 
 
