@@ -3,22 +3,37 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+MIN_NIGHTS = 10
 
-from backend.app.services.sleep_defaults import (  # noqa: E402
-    MIN_NIGHTS,
-    majority_sleep_default,
-    sleep_window_for_night,
-)
+
+def majority_sleep_default(statuses: list[str]) -> str:
+    classified = [status for status in statuses if status in {"unlocked", "locked"}]
+    if len(classified) < MIN_NIGHTS:
+        return "locked"
+    unlocked = sum(1 for status in classified if status == "unlocked")
+    locked = len(classified) - unlocked
+    if unlocked > locked:
+        return "unlocked"
+    return "locked"
+
+
+def sleep_window_for_night(night, *, start_hhmm: str, end_hhmm: str, tz):
+    start_h, start_m = [int(part) for part in start_hhmm.split(":", 1)]
+    end_h, end_m = [int(part) for part in end_hhmm.split(":", 1)]
+    end_local = datetime(night.year, night.month, night.day, end_h, end_m, tzinfo=tz)
+    start_day = night if (start_h, start_m) < (end_h, end_m) else night - timedelta(days=1)
+    start_local = datetime(start_day.year, start_day.month, start_day.day, start_h, start_m, tzinfo=tz)
+    if end_local <= start_local:
+        end_local = end_local + timedelta(days=1)
+    return (
+        start_local.astimezone(timezone.utc).replace(tzinfo=None),
+        end_local.astimezone(timezone.utc).replace(tzinfo=None),
+    )
 
 BASE = os.environ.get("UBETRA_TEST_BASE", "http://127.0.0.1:8000")
 API = BASE + "/api"
