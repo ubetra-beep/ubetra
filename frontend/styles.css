@@ -3261,6 +3261,7 @@ details[open] summary {
   width: 0.32rem;
   height: 0.32rem;
   border-radius: 50%;
+  cursor: pointer;
 }
 
 .chastity-sex-dot.denied { background: #dc4a4a; }

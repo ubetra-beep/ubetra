@@ -46,6 +46,8 @@ from ..schemas import (
     ChastityPartnerStats,
     ChastityPolicyUpdate,
     ChastitySettingsOut,
+    ChastitySleepDefaultsOut,
+    ChastitySleepNightLogIn,
     ChastityStatsOut,
     ChastitySubSetting,
     ChastitySubSettingUpdate,
@@ -454,6 +456,9 @@ def chastity_overview(
 ) -> ChastityOverviewOut:
     require_chastity_feature(db, dynamic_id)
     get_membership(dynamic_id, user, db)
+    from ..services.sleep_defaults import sync_sleep_defaults
+
+    sync_sleep_defaults(db, dynamic_id)
     memberships = db.query(Membership).filter(Membership.dynamic_id == dynamic_id).all()
     # Fire one-shot keyholder pushes for any overdue planned ends
     overdue = (
@@ -701,6 +706,9 @@ def list_lockups(
     from ..services.chastity_orgasm_repair import repair_missed_orgasm_releases
 
     repair_missed_orgasm_releases(db, dynamic_id)
+    from ..services.sleep_defaults import sync_sleep_defaults
+
+    sync_sleep_defaults(db, dynamic_id)
     memberships = _membership_map(db, dynamic_id)
     enabled_sub_ids = {
         m.id for m in memberships.values() if m.role == PartnerRole.submissive and m.chastity_enabled
@@ -739,6 +747,72 @@ def list_lockups(
         seen.add(lockup.id)
         unique.append(lockup)
     return [_lockup_out(lockup, memberships) for lockup in unique]
+
+
+@router.get("/{dynamic_id}/chastity/sleep-defaults", response_model=ChastitySleepDefaultsOut)
+def get_sleep_defaults(
+    dynamic_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ChastitySleepDefaultsOut:
+    require_chastity_feature(db, dynamic_id)
+    get_membership(dynamic_id, user, db)
+    from ..services.sleep_defaults import sync_sleep_defaults
+
+    payload = sync_sleep_defaults(db, dynamic_id)
+    return ChastitySleepDefaultsOut(**payload)
+
+
+@router.post("/{dynamic_id}/chastity/sleep-nights", response_model=ChastitySleepDefaultsOut)
+def log_chastity_sleep_night(
+    dynamic_id: str,
+    payload: ChastitySleepNightLogIn,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ChastitySleepDefaultsOut:
+    require_chastity_feature(db, dynamic_id)
+    membership = get_membership(dynamic_id, user, db)
+    target = (
+        db.query(Membership)
+        .filter(
+            Membership.id == payload.for_membership_id,
+            Membership.dynamic_id == dynamic_id,
+        )
+        .first()
+    )
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid partner")
+    require_chastity_sub(target)
+    if not is_dominant(membership) and membership.id != target.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the keyholder or that submissive can log sleep for this night.",
+        )
+    from ..services.sleep_defaults import log_sleep_night, sync_sleep_defaults
+
+    try:
+        log_sleep_night(
+            db,
+            dynamic_id=dynamic_id,
+            membership=target,
+            actor=membership,
+            night_date=payload.night_date,
+            status=payload.status,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    post_system_event(
+        db,
+        dynamic_id,
+        membership,
+        (
+            f"logged locked sleep for {target.display_name} on {payload.night_date}"
+            if payload.status == "locked"
+            else f"logged a sleep unlock for {target.display_name} on {payload.night_date}"
+        ),
+    )
+    db.commit()
+    return ChastitySleepDefaultsOut(**sync_sleep_defaults(db, dynamic_id))
 
 
 @router.get("/{dynamic_id}/chastity/next-orgasm", response_model=NextOrgasmOut)
@@ -1459,6 +1533,11 @@ def create_break(
         created_by_membership_id=membership.id,
     )
     db.add(brk)
+    db.flush()
+    if is_sleep_break(break_type, reason, tag_list):
+        from ..services.sleep_defaults import record_sleep_break_night
+
+        record_sleep_break_night(db, lockup, brk, source="manual")
     dynamic = db.get(Dynamic, dynamic_id)
     if dynamic is not None:
         merge_chastity_tag_presets(dynamic, tag_list)
@@ -1531,6 +1610,11 @@ def create_historical_break(
         created_by_membership_id=membership.id,
     )
     db.add(brk)
+    db.flush()
+    if is_sleep_break(break_type, reason, tag_list):
+        from ..services.sleep_defaults import record_sleep_break_night
+
+        record_sleep_break_night(db, lockup, brk, source="manual")
     post_system_event(
         db,
         dynamic_id,
@@ -1571,6 +1655,13 @@ def finish_break(
     from ..services.chastity import validate_break_times
 
     validate_break_times(lockup, started_at=brk.started_at, ended_at=brk.ended_at)
+    from ..services.chastity import is_sleep_break
+    from ..services.tags import tags_to_list
+
+    if is_sleep_break(brk.break_type, brk.break_reason, tags_to_list(brk.tags or "")):
+        from ..services.sleep_defaults import record_sleep_break_night
+
+        record_sleep_break_night(db, lockup, brk, source="manual")
     if payload.break_type == "full_release":
         lockup.status = LockupStatus.ended
         lockup.ended_at = brk.ended_at
@@ -1746,7 +1837,33 @@ def _remove_break(db: Session, dynamic_id: str, lockup: ChastityLockup, brk: Cha
 
     reason = (brk.break_reason or "temporary unlock").strip()
     started = brk.started_at
+    from ..services.chastity import is_sleep_break
+    from ..services.tags import tags_to_list
+
+    sleep_break = is_sleep_break(brk.break_type, brk.break_reason, tags_to_list(brk.tags or ""))
+    sleep_night = None
+    if sleep_break:
+        from ..services.sleep_defaults import membership_zone, night_date_for_span
+
+        subject = db.get(Membership, lockup.for_membership_id)
+        if subject is not None:
+            sleep_night = night_date_for_span(
+                brk.started_at, brk.ended_at, membership_zone(db, subject)
+            ).isoformat()
     db.delete(brk)
+    if sleep_break and sleep_night:
+        from ..services.sleep_defaults import upsert_sleep_night
+
+        upsert_sleep_night(
+            db,
+            dynamic_id=dynamic_id,
+            membership_id=lockup.for_membership_id,
+            night_date=sleep_night,
+            status="locked",
+            source="manual",
+            lockup_id=lockup.id,
+            break_id=None,
+        )
     if not is_dominant(membership):
         from ..services.chat_events import post_activity_event
 
