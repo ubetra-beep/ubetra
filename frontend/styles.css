@@ -3719,6 +3719,11 @@ details[open] summary {
   color: rgba(200, 200, 200, 0.72);
 }
 
+.tracking-cal-card {
+  scroll-margin-bottom: 5rem;
+  padding-bottom: 4.5rem;
+}
+
 .tracking-cal-filters .row {
   margin-top: 0.35rem;
 }
@@ -3760,6 +3765,12 @@ details[open] summary {
   background: rgba(255, 255, 255, 0.06);
 }
 
+.tracking-cal-cell.selected {
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
 .tracking-cal-daynum {
   font-size: 0.8rem;
   opacity: 0.85;
@@ -3783,7 +3794,9 @@ details[open] summary {
   border-radius: 50%;
   border: none;
   padding: 0;
-  cursor: pointer;
+  display: inline-block;
+  flex: 0 0 auto;
+  pointer-events: none;
 }
 
 .tracking-cal-dot.group-chastity,
@@ -3812,18 +3825,47 @@ details[open] summary {
   opacity: 0.7;
 }
 
+.tracking-cal-detail {
+  margin-top: 0.35rem;
+}
+
+.tracking-cal-day-events {
+  gap: 0.45rem;
+}
+
 .tracking-cal-event-row {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  align-items: flex-start;
+  gap: 0.55rem;
   width: 100%;
   text-align: left;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   color: inherit;
-  padding: 0.55rem 0.65rem;
+  padding: 0.65rem 0.7rem;
   cursor: pointer;
+}
+
+.tracking-cal-event-row .tracking-cal-dot {
+  margin-top: 0.35rem;
+  pointer-events: none;
+}
+
+.tracking-cal-event-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.tracking-cal-event-title {
+  font-weight: 600;
+}
+
+.tracking-cal-event-when,
+.tracking-cal-event-detail {
+  font-size: 0.82rem;
 }
 
 @media (max-width: 520px) {

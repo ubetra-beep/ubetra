@@ -53,6 +53,9 @@ jobs:
       - name: Settings access
         run: python scripts/test_settings_access.py
 
+      - name: Tracking calendar
+        run: python scripts/test_tracking_calendar.py
+
       - name: Stop app
         if: always()
         run: kill "$(cat /tmp/ubetra.pid)" 2>/dev/null || true
@@ -78,6 +81,9 @@ jobs:
 
       - name: Settings access
         run: python3 scripts/test_settings_access.py
+
+      - name: Tracking calendar
+        run: python3 scripts/test_tracking_calendar.py
 
       - name: Compose logs on failure
         if: failure()

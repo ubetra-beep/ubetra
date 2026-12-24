@@ -1,7 +1,7 @@
 const API = "/api";
 const TOKEN_KEY = "ubetra_token";
 /** Keep in sync with frontend/sw.js CACHE when shipping UI. */
-const CLIENT_SW_CACHE = "ubetra-v165";
+const CLIENT_SW_CACHE = "ubetra-v166";
 const THEME_KEY = "ubetra_theme";
 const THEME_OPTIONS = [
   { id: "midnight", label: "Midnight", themeColor: "#1a1a1a", swatchA: "#c084fc", swatchB: "#a855f7" },
@@ -6734,11 +6734,19 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
   });
   document.body.appendChild(backdrop);
   try {
-    const [lockups, coveringRaw, settings] = await Promise.all([
+    const monthKey = String(day.date || "").slice(0, 7);
+    const [yearPart, monthPart] = monthKey.split("-");
+    const tz = displayTimeZone() || "";
+    const usersQuery = membershipId ? `&users=${encodeURIComponent(membershipId)}` : "";
+    const [lockups, coveringRaw, settings, calendar] = await Promise.all([
       api(`/dynamics/${dynamicId}/chastity`),
       api(`/dynamics/${dynamicId}/chastity?on=${encodeURIComponent(day.date || "")}`),
       api(`/dynamics/${dynamicId}/chastity/settings`).catch(() => ({ unlock_presets: [] })),
+      yearPart && monthPart
+        ? api(`/dynamics/${dynamicId}/tracking-calendar?range=month&year=${encodeURIComponent(yearPart)}&month=${encodeURIComponent(String(Number(monthPart)))}&tz=${encodeURIComponent(tz)}${usersQuery}`).catch(() => null)
+        : Promise.resolve(null),
     ]);
+    const dayEvents = ((calendar && calendar.days) || []).find((row) => row.date === day.date) || { date: day.date, events: [] };
     const covering = (coveringRaw || []).filter((lockup) => {
       if (membershipId && lockup.for_membership_id !== membershipId) return false;
       return lockupCoversLocalDay(lockup, day.date);
@@ -6923,8 +6931,9 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
 
     applySleepWindow();
     card.replaceChildren(...[
-      el("h3", {}, day.date || "Day"),
+      el("h3", {}, calendarDayHeading(day.date) || day.date || "Day"),
       el("p", {}, chastityDayStatusLine(day.status)),
+      renderTrackingDayEvents(dayEvents, { dynamicId, emptyText: "No logged events on this day." }),
       ...lockedNodes,
       ...freeNodes,
       !covering.length && !memberId ? el("p", { className: "muted" }, "No lockup covers this day.") : null,
@@ -8420,18 +8429,56 @@ function renderChastityTimeline(lockups, partnerName, opts = {}) {
   ]);
 }
 
+function calendarDayHeading(dateStr) {
+  const d = new Date(`${dateStr}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr || "Day";
+  return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+}
+
+function renderTrackingDayEvents(day, { dynamicId, emptyText } = {}) {
+  const events = day?.events || [];
+  if (!events.length) {
+    return el("p", { className: "muted" }, emptyText || `${calendarDayHeading(day?.date)}: no events`);
+  }
+  const list = el("div", { className: "stack tracking-cal-day-events" }, [
+    el("strong", {}, calendarDayHeading(day.date)),
+    el("p", { className: "muted" }, `${events.length} event${events.length === 1 ? "" : "s"}`),
+  ]);
+  events.forEach((ev) => {
+    list.appendChild(
+      el("button", {
+        type: "button",
+        className: "tracking-cal-event-row",
+        onClick: () => {
+          if (ev.path) navigate(ev.path);
+          else if (dynamicId) navigate(`/dynamic/${dynamicId}/track`);
+        },
+      }, [
+        el("span", { className: `tracking-cal-dot kind-${ev.kind} group-${ev.type_group || ""}` }),
+        el("span", { className: "tracking-cal-event-copy" }, [
+          el("span", { className: "tracking-cal-event-title" }, ev.title || "Event"),
+          el("span", { className: "muted tracking-cal-event-when" }, formatLocalDateTime(ev.at)),
+          ev.detail ? el("span", { className: "muted tracking-cal-event-detail" }, ev.detail) : null,
+        ]),
+      ])
+    );
+  });
+  return list;
+}
+
 function renderTrackingEventsCalendar(dynamicId, partners) {
   const rangeState = { value: "month" };
   const typeState = { chastity: true, orgasms: true, feelings: true };
   const userState = new Set((partners || []).map((p) => p.id));
+  const selected = { date: "", daysByDate: {} };
 
   const host = el("div", { className: "card stack tracking-cal-card" }, [
     el("h2", {}, "Calendar"),
-    el("p", { className: "muted" }, "Tap a dot for that day’s event. Month keeps days light; last 7 days shows more per day."),
+    el("p", { className: "muted" }, "Tap a day or event dot to see that day’s events. Month keeps days light; last 7 days shows more per day."),
   ]);
   const filters = el("div", { className: "stack tracking-cal-filters" });
   const gridHost = el("div", { className: "tracking-cal-grid-host" });
-  const detailHost = el("div", { className: "tracking-cal-detail muted" }, "Select a day or event.");
+  const detailHost = el("div", { className: "tracking-cal-detail muted" }, "Select a day or event dot.");
   host.appendChild(filters);
   host.appendChild(gridHost);
   host.appendChild(detailHost);
@@ -8440,13 +8487,68 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
     return Object.entries(typeState).filter(([, on]) => on).map(([k]) => k).join(",");
   }
 
+  function calendarQuery() {
+    const users = [...userState].join(",");
+    const tz = displayTimeZone() || "";
+    return `/dynamics/${dynamicId}/tracking-calendar?range=${rangeState.value}&types=${encodeURIComponent(selectedTypes())}&users=${encodeURIComponent(users)}&tz=${encodeURIComponent(tz)}`;
+  }
+
+  function markSelectedCells() {
+    gridHost.querySelectorAll(".tracking-cal-cell").forEach((cell) => {
+      const on = !!selected.date && cell.dataset.date === selected.date;
+      cell.classList.toggle("selected", on);
+      cell.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function closeDay() {
+    selected.date = "";
+    markSelectedCells();
+    detailHost.className = "tracking-cal-detail muted";
+    detailHost.replaceChildren("Select a day or event dot.");
+  }
+
+  function showDay(day) {
+    if (selected.date === day.date) {
+      closeDay();
+      return;
+    }
+    selected.date = day.date;
+    markSelectedCells();
+    detailHost.className = "tracking-cal-detail";
+    detailHost.replaceChildren(renderTrackingDayEvents(day, { dynamicId }));
+  }
+
+  function onDocPointer(ev) {
+    if (!host.isConnected) {
+      cleanup();
+      return;
+    }
+    if (!selected.date) return;
+    if (host.contains(ev.target)) return;
+    closeDay();
+  }
+
+  function onDocKey(ev) {
+    if (!host.isConnected) {
+      cleanup();
+      return;
+    }
+    if (ev.key === "Escape" && selected.date) closeDay();
+  }
+
+  function cleanup() {
+    document.removeEventListener("pointerdown", onDocPointer);
+    document.removeEventListener("keydown", onDocKey);
+  }
+
+  document.addEventListener("pointerdown", onDocPointer);
+  document.addEventListener("keydown", onDocKey);
+
   async function reload() {
     gridHost.replaceChildren(el("p", { className: "muted" }, "Loading…"));
-    const users = [...userState].join(",");
     try {
-      const data = await api(
-        `/dynamics/${dynamicId}/tracking-calendar?range=${rangeState.value}&types=${encodeURIComponent(selectedTypes())}&users=${encodeURIComponent(users)}`
-      );
+      const data = await api(calendarQuery());
       paint(data);
     } catch (err) {
       gridHost.replaceChildren(el("p", { className: "error" }, err.message));
@@ -8454,6 +8556,8 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
   }
 
   function paint(data) {
+    selected.daysByDate = {};
+    const keepDate = selected.date;
     const grid = el("div", {
       className: `tracking-cal-grid range-${data.range}`,
     });
@@ -8465,9 +8569,13 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
       }
     }
     data.days.forEach((day) => {
+      selected.daysByDate[day.date] = day;
       const cell = el("button", {
         type: "button",
         className: `tracking-cal-cell ${day.events.length ? "has-events" : ""}`,
+        "data-date": day.date,
+        "aria-pressed": "false",
+        "aria-label": `${calendarDayHeading(day.date)}${day.events.length ? `, ${day.events.length} event${day.events.length === 1 ? "" : "s"}` : ""}`,
       });
       const dayNum = Number(day.date.slice(-2));
       cell.appendChild(el("span", { className: "tracking-cal-daynum" }, String(dayNum)));
@@ -8476,16 +8584,11 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
       }
       const dots = el("div", { className: "tracking-cal-dots" });
       day.visible_events.forEach((ev) => {
-        const dot = el("button", {
-          type: "button",
+        dots.appendChild(el("span", {
           className: `tracking-cal-dot kind-${ev.kind} group-${ev.type_group}`,
           title: ev.title,
-          onClick: (e) => {
-            e.stopPropagation();
-            showEvent(ev);
-          },
-        });
-        dots.appendChild(dot);
+          "aria-hidden": "true",
+        }));
       });
       if (day.overflow > 0) {
         dots.appendChild(el("span", { className: "tracking-cal-overflow" }, `+${day.overflow}`));
@@ -8495,46 +8598,12 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
       grid.appendChild(cell);
     });
     gridHost.replaceChildren(grid);
-  }
-
-  function showDay(day) {
-    if (!day.events.length) {
-      detailHost.replaceChildren(el("p", { className: "muted" }, `${day.date}: no events`));
-      return;
+    if (keepDate && selected.daysByDate[keepDate]) {
+      selected.date = "";
+      showDay(selected.daysByDate[keepDate]);
+    } else {
+      closeDay();
     }
-    const list = el("div", { className: "stack" }, [
-      el("strong", {}, day.date),
-    ]);
-    day.events.forEach((ev) => {
-      list.appendChild(
-        el("button", {
-          type: "button",
-          className: "tracking-cal-event-row",
-          onClick: () => {
-            if (ev.path) navigate(ev.path);
-          },
-        }, [
-          el("span", { className: `tracking-cal-dot kind-${ev.kind}` }),
-          el("span", {}, `${ev.title}${ev.detail ? ` — ${ev.detail}` : ""}`),
-        ])
-      );
-    });
-    detailHost.replaceChildren(list);
-  }
-
-  function showEvent(ev) {
-    detailHost.replaceChildren(
-      el("div", { className: "stack" }, [
-        el("strong", {}, ev.title),
-        ev.detail ? el("p", {}, ev.detail) : null,
-        el("p", { className: "muted" }, formatLocalDateTime(ev.at)),
-        el("button", {
-          className: "ghost-btn",
-          type: "button",
-          onClick: () => navigate(ev.path || `/dynamic/${dynamicId}/track`),
-        }, "Open"),
-      ])
-    );
   }
 
   const rangeRow = el("div", { className: "row wrap" });
@@ -8634,6 +8703,13 @@ function renderTrackingHub(dynamicId) {
         );
       } else {
         stack.appendChild(list);
+      }
+
+      const calendarOn = ["chastity", "org_tracking", "feelings"].some((id) =>
+        isFacetEnabled({ id }, enabledFeatures)
+      );
+      if (calendarOn) {
+        stack.appendChild(renderTrackingEventsCalendar(dynamicId, dynamic.partners || []));
       }
 
       const setupItems = FACET_SECTIONS.flatMap((section) => section.items).filter((facet) =>

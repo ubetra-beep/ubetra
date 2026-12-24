@@ -3,6 +3,15 @@
 All notable changes to UBETRA are documented here.
 Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be tagged when the maintainer declares it ready.
 
+## [Unreleased]
+
+### Added
+- Tracking hub calendar: tap a day or event dot to list that day’s lockups, unlocks, orgasms, play, and feelings
+- Days in chastity: opening a day also lists that day’s logged events
+
+### Changed
+- Service worker cache `ubetra-v166`
+
 ## [1.19] — 2026-12-21
 
 ### Added
