@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 WORKDIR /app
 
@@ -7,8 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UBETRA_ALLOW_PUBLIC_REGISTER=false \
     UBETRA_MFA_REQUIRED=true
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
+COPY requirements.txt requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.lock \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*

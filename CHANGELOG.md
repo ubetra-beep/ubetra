@@ -3,6 +3,20 @@
 All notable changes to UBETRA are documented here.
 Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be tagged when the maintainer declares it ready.
 
+## [Unreleased]
+
+### Security
+- Capacitor Android/core/CLI 7.6.11 (CVE-2026-103922) and patched mobile lockfile transitives (`tar` 8.0.2, `cross-spawn` 7.1.1, `@xmldom/xmldom`, `semver`, `glob`, `minimatch`)
+- Replaced unmaintained `python-jose` with PyJWT 2.15.1 (HS256 tokens unchanged)
+- FastAPI 0.168.4 + Starlette 1.11.2, `python-multipart` 0.0.37, `pypdf` 7.4.2
+- Docker base image pinned to `python:3.12-slim-trixie` by digest
+- Migrated Gemini calls from EOL `google-generativeai` to `google-genai`
+- Pinned CDN scripts (Mermaid 11.17.2, TensorFlow.js, nsfwjs) with SRI hashes
+- Added `requirements.lock` for reproducible Python installs
+
+### Changed
+- Service worker cache `ubetra-v166`
+
 ## [1.19] — 2026-12-21
 
 ### Added
