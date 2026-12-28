@@ -2288,7 +2288,7 @@ class WebPlayAppOut(BaseModel):
 
 
 class VideoCallControls(BaseModel):
-    sensor: bool = False
+    sensor: bool = True
     red_light: bool = False
     mute_audio: bool = False
     demand_camera: bool = False

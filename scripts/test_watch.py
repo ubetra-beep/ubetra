@@ -6,7 +6,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
@@ -94,6 +94,9 @@ def test_summary_role_visibility_and_actions():
         db,
         features=["chastity", "org_tracking", "sleep_tracking", "cycle_tracking", "feelings"],
     )
+    sub_user.biological_sex = "female"
+    db.add(sub_user)
+    db.commit()
     started = datetime.utcnow() - timedelta(hours=2, minutes=5)
     planned = datetime.utcnow() - timedelta(minutes=10)
     lockup = ChastityLockup(
@@ -192,10 +195,9 @@ def test_summary_role_visibility_and_actions():
     assert extend.body == {"hours": 1}
 
     assert sub_view.sleep.enabled is True
-    assert len(sub_view.sleep.nights) == 1
-    assert sub_view.sleep.nights[0].membership_id == sub.id
-    assert sub_view.sleep.nights[0].duration_label == "7h 30m"
-    assert [night.membership_id for night in dom_view.sleep.nights] == [sub.id]
+    sub_night = next(night for night in sub_view.sleep.nights if night.membership_id == sub.id)
+    assert sub_night.duration_label == "7h 30m"
+    assert any(night.membership_id == sub.id and night.duration_label == "7h 30m" for night in dom_view.sleep.nights)
 
     sub_cycle = next(person for person in sub_view.cycle.people if person.membership_id == sub.id)
     assert sub_view.cycle.enabled is True

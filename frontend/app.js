@@ -23911,6 +23911,7 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
   const muteBtn = el("button", { type: "button", className: "ghost-btn" }, "Mute");
   const camBtn = el("button", { type: "button", className: "ghost-btn" }, "Camera off");
   const flipBtn = el("button", { type: "button", className: "ghost-btn" }, "Flip");
+  const sensorBtn = el("button", { type: "button", className: "ghost-btn" }, "Sensor");
   const webBtn = el("button", { type: "button", className: "ghost-btn" }, "Instructor");
   const chatInput = el("input", { type: "text", className: "video-call-chat-input", placeholder: "Chat…" });
   const chatSend = el("button", { type: "button", className: "ghost-btn" }, "Send");
@@ -23923,7 +23924,7 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
       controlsBox,
       chatLog,
       el("div", { className: "video-call-bar" }, [
-        muteBtn, camBtn, flipBtn, webBtn, hangBtn,
+        muteBtn, camBtn, flipBtn, sensorBtn, webBtn, hangBtn,
       ]),
       el("form", { className: "video-call-chat" }, [chatInput, chatSend]),
     ]);
@@ -23968,6 +23969,7 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
     chatLog,
     chatInput,
     controlsBox,
+    sensorBtn,
     afterSignal: "",
     pendingIce: [],
     sensorOn: false,
@@ -24024,6 +24026,10 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
     ctl.rawStream?.getVideoTracks().forEach((t) => { t.enabled = !ctl.camOff; });
     camBtn.textContent = ctl.camOff ? "Camera on" : "Camera off";
   });
+  if (call.you_are_dominant) sensorBtn.classList.add("hidden");
+  sensorBtn.addEventListener("click", async () => {
+    await patchVideoControls(ctl, { sensor: !ctl.sensorOn });
+  });
   flipBtn.addEventListener("click", async () => {
     const next = ctl.cameraFacing === "environment" ? "user" : "environment";
     try {
@@ -24068,6 +24074,7 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
     controlsBox.classList.remove("hidden");
     paintVideoDomControls(ctl, call.controls || {});
   }
+  paintVideoSensorButton(ctl, call.controls || {});
 
   if (isCaller) {
     try {
@@ -24100,6 +24107,7 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
       if (next.status === "active" && statusEl.textContent === "Calling…") statusEl.textContent = "Connecting…";
       applyVideoCallControls(ctl, next.controls || {});
       if (!embedded && next.you_are_dominant) paintVideoDomControls(ctl, next.controls || {});
+      paintVideoSensorButton(ctl, next.controls || {});
     } catch {
       /* ignore poll errors */
     }
@@ -24174,6 +24182,15 @@ async function refreshVideoCallChat(ctl) {
   ctl.chatLog.replaceChildren(...lines.map((line) => el("p", { className: "video-call-chat-line" }, line)));
 }
 
+function paintVideoSensorButton(ctl, controls) {
+  const btn = ctl?.sensorBtn;
+  if (!btn) return;
+  const on = controls?.sensor !== false;
+  btn.classList.toggle("hidden", !!ctl.youAreDominant);
+  btn.classList.toggle("active", on);
+  btn.textContent = on ? "Sensor on" : "Sensor off";
+}
+
 function paintVideoDomControls(ctl, controls) {
   const box = ctl.controlsBox;
   if (!box) return;
@@ -24243,6 +24260,7 @@ async function patchVideoControls(ctl, patch) {
     });
     applyVideoCallControls(ctl, call.controls || {});
     if (ctl.youAreDominant) paintVideoDomControls(ctl, call.controls || {});
+    paintVideoSensorButton(ctl, call.controls || {});
     const livePatch = {};
     if ("instructor_paused" in (patch || {})) livePatch.paused = !!patch.instructor_paused;
     if ("red_light" in (patch || {})) livePatch.red_light = !!patch.red_light;
