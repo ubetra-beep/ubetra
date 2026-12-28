@@ -38,7 +38,6 @@ DOM_CONTROLLED_SETTING_KEYS = frozenset(
         "tasks.push_enabled",
         "tasks.reminder_offsets",
         "tasks.complete_notify",
-        "video.ml_censor_mode",
     }
 )
 
@@ -259,7 +258,7 @@ def apply_setting(
         return f"show the last {dynamic.task_completed_history_days} days of completed tasks"
 
     if setting_key == "video.ml_censor_mode":
-        mode = str(value or "off").strip().lower()
+        mode = str(value or "client").strip().lower()
         if mode not in ("off", "auto", "client", "cuda"):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid censor mode")
         dynamic.ml_censor_mode = mode
@@ -349,5 +348,5 @@ def policy_snapshot(dynamic: Dynamic) -> dict:
         "task_reminder_offsets": default_reminder_offsets(dynamic),
         "task_complete_notify": bool(getattr(dynamic, "task_complete_notify", True)),
         "task_completed_history_days": int(getattr(dynamic, "task_completed_history_days", 9) or 9),
-        "ml_censor_mode": (getattr(dynamic, "ml_censor_mode", None) or "off"),
+        "ml_censor_mode": (getattr(dynamic, "ml_censor_mode", None) or "client"),
     }

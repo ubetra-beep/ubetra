@@ -39,7 +39,7 @@ Export / import JSON lives here too. Treat exports as **secret** (may include AP
 
 ## This dynamic
 
-Switch, create, or view invite context. The **feature index** is the same grouped list as onboarding (Tracking / Playtime / Setup & knowledge / Chat). Detail cards (chastity policy, feelings notifications, orgasm-log fields, auto punish, task push, smart censor) only appear when that module is on.
+Switch, create, or view invite context. The **feature index** is the same grouped list as onboarding (Tracking / Playtime / Setup & knowledge / Chat). Detail cards (chastity policy, feelings notifications, orgasm-log fields, auto punish, task push) only appear when that module is on. **Smart censor** is always listed. Either partner can change it. New dynamics start on on-device (`client`).
 
 Feature toggles are Dom-controlled except partner-enableable sleep / cycle / manga. Before a partner joins, either role can change them and can switch Dominant / Submissive. After joining, the keyholder can allow the submissive to manage settings.
 
@@ -64,7 +64,7 @@ On a fresh install this group opens on **Connect OpenRouter**. Provider and mode
 
 ## This device
 
-Camera, microphone, notifications, Android extras. The phone can log on its own, or send that log to a self-hosted server when the URL answers. The watch pairs with the phone and does not call the server. Google Tasks UI is currently hidden until ready. Sleep/cycle Health Connect lives in the Android app. Garmin OAuth appears when Sleep tracking is enabled.
+Camera, microphone, notifications, Android extras. The phone can log on its own, or send that log to a self-hosted server when the URL answers. The watch pairs with the phone and does not call the server. Google Tasks UI is currently hidden until ready. Sleep/cycle Health Connect lives in the Android app. Garmin OAuth appears when Sleep tracking is enabled. **Smart censor (phone-wide)** in the Android app watches the screen on this phone, detects adult images on-device, and covers them. Grant notifications, then Accessibility (**UBETRA Smart censor**), then screen capture. Display-over-apps is only needed if the accessibility overlay is unavailable.
 
 ## Help
 

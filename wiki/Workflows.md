@@ -66,7 +66,7 @@ flowchart TD
   Dom -->|Deny| Keep[Old value stays]
 ```
 
-Dom-controlled examples: feature toggles, chat retain/clear/logs, feelings prompt mode, assistant tone, extra instructions, task push, smart censor. Sleep / cycle / manga can be enabled by either partner.
+Dom-controlled examples: feature toggles, chat retain/clear/logs, feelings prompt mode, assistant tone, extra instructions, task push. Sleep / cycle / manga / smart censor can be enabled by either partner.
 
 ---
 

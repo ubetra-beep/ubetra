@@ -1,0 +1,21 @@
+On-device Android Smart censor model
+
+File: android/src/main/assets/nsfw_mobilenet.tflite
+Source: GantMan/nsfw_model release 1.1.0, mobilenet_v2_140_224/saved_model.tflite
+https://github.com/GantMan/nsfw_model/releases/tag/1.1.0
+
+License: MIT
+Copyright (c) 2020 The nsfw_model Developers
+
+The maintainer confirmed the released weights are MIT and pointed to the
+Infinite Red nsfwjs models, which are also MIT:
+https://github.com/GantMan/nsfw_model/issues/173
+https://github.com/infinitered/nsfwjs
+
+Classes (nsfw_labels.txt): drawings, hentai, neutral, porn, sexy
+Input: float32 [1, 224, 224, 3], pixels scaled by 1/255
+
+This is a whole-image classifier. The phone scanner tiles the screenshot and
+draws a cover over tiles that score as adult. It is not a NudeNet/AGPL detector.
+
+TensorFlow Lite runtime: Apache License 2.0

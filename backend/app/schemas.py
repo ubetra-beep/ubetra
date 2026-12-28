@@ -805,7 +805,7 @@ class DynamicPolicyOut(BaseModel):
     task_reminder_offsets: list[int] = Field(default_factory=lambda: [15])
     task_complete_notify: bool = True
     task_completed_history_days: int = 9
-    ml_censor_mode: str = "off"
+    ml_censor_mode: str = "client"
 
 
 class DynamicPolicyUpdate(BaseModel):
@@ -2288,7 +2288,7 @@ class WebPlayAppOut(BaseModel):
 
 
 class VideoCallControls(BaseModel):
-    sensor: bool = True
+    sensor: bool = False
     red_light: bool = False
     mute_audio: bool = False
     demand_camera: bool = False

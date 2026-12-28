@@ -3892,6 +3892,99 @@ function permHowTo(items) {
   ]);
 }
 
+function smartCensorPlugin() {
+  return nativePlugin("UbetraSmartCensor");
+}
+
+function buildPhoneCensorCard() {
+  const native = isNativeApp();
+  const status = el("p", { className: "muted" }, native ? "Checking phone-wide censor…" : "Phone-wide live censor runs in the UBETRA Android app.");
+  const permBox = el("div", { className: "stack" });
+  const toggle = el("input", { type: "checkbox" });
+  const sensitivity = el("input", { type: "range", min: "1", max: "10", value: "6" });
+  const denyList = el("textarea", { rows: "3", placeholder: "Optional package names to skip, one per line (e.g. com.android.chrome)" });
+  const card = el("div", { className: "card stack", id: "phone-censor-card" }, [
+    el("h2", {}, "Smart censor (phone-wide)"),
+    el("p", { className: "muted" }, "On the Android app, UBETRA can watch the screen on this phone, detect adult images on-device, and cover them. Frames never leave the phone. Either partner can turn this on; it follows the Smart censor mode above and does not need keyholder approval."),
+    status,
+    permBox,
+  ]);
+  if (!native) return card;
+
+  const plugin = smartCensorPlugin();
+  async function refresh() {
+    permBox.replaceChildren();
+    if (!plugin?.status) {
+      status.textContent = "This APK does not include phone-wide censor. Update the Android app.";
+      return;
+    }
+    let info = {};
+    try {
+      info = await plugin.status();
+    } catch (err) {
+      status.textContent = err?.message || "Could not read censor status";
+      return;
+    }
+    toggle.checked = !!info.enabled;
+    sensitivity.value = String(info.sensitivity || 6);
+    denyList.value = (info.denyPackages || []).join("\n");
+    const state = info.paused ? "paused" : (info.running ? "active" : (info.enabled ? "missing permission" : "off"));
+    status.textContent = `Status: ${state}${info.reason ? ` — ${info.reason}` : ""}`;
+    const row = (title, granted, onOpen, help) => el("div", { className: "perm-row" }, [
+      el("div", { className: "row wrap perm-row-head" }, [
+        el("strong", {}, title),
+        el("span", { className: `perm-state perm-${granted ? "granted" : "prompt"}` }, granted ? "Granted" : "Needed"),
+      ]),
+      onOpen ? el("button", { type: "button", className: "ghost-btn", onClick: onOpen }, "Open") : null,
+      help ? el("p", { className: "muted" }, help) : null,
+    ]);
+    permBox.append(
+      el("label", { className: "checkbox-label" }, [toggle, " Watch this phone and cover adult images"]),
+      row("1. Notifications", !!info.notifications, () => plugin.requestNotifications?.(), "Needed for the persistent censor notification and Pause."),
+      row("2. Accessibility", !!info.accessibility, () => plugin.openAccessibilitySettings?.(), "Turn on UBETRA Smart censor. This lets the app know the foreground app and draw the cover overlay."),
+      row("3. Screen capture", !!info.capture, () => plugin.requestCapture?.(), "Android asks once to share the screen. Used only on this phone."),
+      row("4. Display over other apps", !!info.overlay || !!info.accessibility, () => plugin.openOverlaySettings?.(), "Needed only if the accessibility overlay is unavailable."),
+      el("label", {}, ["Sensitivity", sensitivity]),
+      el("label", {}, ["Skip these apps", denyList]),
+      el("div", { className: "row wrap" }, [
+        el("button", {
+          type: "button",
+          className: "primary-btn",
+          onClick: async () => {
+            try {
+              await plugin.configure?.({
+                sensitivity: Number(sensitivity.value || 6),
+                denyPackages: denyList.value.split(/\s+/).map((s) => s.trim()).filter(Boolean),
+              });
+              if (toggle.checked) await plugin.start?.();
+              else await plugin.stop?.();
+              await refresh();
+            } catch (err) {
+              showToast(err?.message || "Could not update phone censor");
+            }
+          },
+        }, "Save phone censor"),
+        el("button", {
+          type: "button",
+          className: "ghost-btn",
+          onClick: async () => {
+            try {
+              if (info.paused) await plugin.resume?.();
+              else await plugin.pause?.();
+              await refresh();
+            } catch (err) {
+              showToast(err?.message || "Could not pause censor");
+            }
+          },
+        }, info.paused ? "Resume" : "Pause"),
+      ]),
+    );
+  }
+  toggle.addEventListener("change", () => {});
+  refresh();
+  return card;
+}
+
 function buildDevicePermissionsCard() {
   const native = isNativeApp();
   const status = el("p", { className: "muted" }, "Checking this device…");
@@ -23643,43 +23736,75 @@ function makeDraggablePip(node) {
 }
 
 function clientCanRunMlCensor() {
-  const cores = Number(navigator.hardwareConcurrency || 0);
   try {
     const c = document.createElement("canvas");
-    const gl = c.getContext("webgl2") || c.getContext("webgl");
-    return cores >= 4 && !!gl;
+    if (!c.getContext("2d")) return false;
+    // TensorFlow.js can fall back to CPU/WASM. Do not require 4 cores or WebGL:
+    // some Android WebViews report hardwareConcurrency 0–2, and WebGL can be blocked.
+    return true;
   } catch {
     return false;
   }
 }
 
+function censorAssetUrl(path) {
+  try {
+    return new URL(path, window.location.origin).href;
+  } catch {
+    return path;
+  }
+}
+
 async function loadNsfwModel() {
   if (window.__ubetraNsfw) return window.__ubetraNsfw;
-  const loadScript = (src) => new Promise((resolve, reject) => {
-    const existing = [...document.scripts].some((s) => s.src.includes(src.split("/").pop()));
-    if (existing) return resolve();
+  if (window.__ubetraNsfwPromise) return window.__ubetraNsfwPromise;
+  const loadScript = (src, integrity) => new Promise((resolve, reject) => {
+    const file = src.split("/").pop();
+    const existing = [...document.scripts].find((s) => (s.src || "").includes(file));
+    if (existing) {
+      if (existing.dataset.loaded === "1") return resolve();
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Could not load censor model")), { once: true });
+      return;
+    }
     const s = document.createElement("script");
     s.src = src;
-    s.integrity = src.includes("tf.min.js")
-      ? "sha384-BlEG32Mzg9flv5v1KUCKonaGUK4RwdyD4EwaY/yPSyKSN7g4LI/elJN8yAq47GOb"
-      : "sha384-UNkr/FYUNN09PGfbBsfDOiD5ji8GMoWCNSLXL6mSlJ5N2PgXxaprH5zAisHyp2c6";
-    s.crossOrigin = "anonymous";
+    if (integrity) {
+      s.integrity = integrity;
+      s.crossOrigin = "anonymous";
+    }
     s.async = true;
-    s.onload = resolve;
+    s.onload = () => {
+      s.dataset.loaded = "1";
+      resolve();
+    };
     s.onerror = () => reject(new Error("Could not load censor model"));
     document.head.appendChild(s);
   });
-  if (!window.tf) {
-    await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js");
-  }
-  if (!window.nsfwjs) {
-    await loadScript("https://cdn.jsdelivr.net/npm/nsfwjs@2.4.2/dist/nsfwjs.min.js");
-  }
-  window.__ubetraNsfw = await window.nsfwjs.load();
-  return window.__ubetraNsfw;
+  window.__ubetraNsfwPromise = (async () => {
+    if (!window.tf) {
+      await loadScript(
+        censorAssetUrl("/assets/vendor/tfjs/tf.min.js"),
+        "sha384-BlEG32Mzg9flv5v1KUCKonaGUK4RwdyD4EwaY/yPSyKSN7g4LI/elJN8yAq47GOb"
+      );
+    }
+    if (!window.nsfwjs) {
+      await loadScript(
+        censorAssetUrl("/assets/vendor/nsfwjs/nsfwjs.min.js"),
+        "sha384-UNkr/FYUNN09PGfbBsfDOiD5ji8GMoWCNSLXL6mSlJ5N2PgXxaprH5zAisHyp2c6"
+      );
+    }
+    if (!window.nsfwjs?.load) throw new Error("Censor library did not start");
+    window.__ubetraNsfw = await window.nsfwjs.load(censorAssetUrl("/assets/vendor/nsfw-model/"));
+    return window.__ubetraNsfw;
+  })().catch((err) => {
+    window.__ubetraNsfwPromise = null;
+    throw err;
+  });
+  return window.__ubetraNsfwPromise;
 }
 
-function startDisplayCensor(sourceEl, { enabledFn, sourceFn } = {}) {
+function startDisplayCensor(sourceEl, { enabledFn, sourceFn, onStatus } = {}) {
   const canvas = el("canvas", { className: "video-censor-overlay" });
   const ctx = canvas.getContext("2d");
   let raf = 0;
@@ -23687,13 +23812,31 @@ function startDisplayCensor(sourceEl, { enabledFn, sourceFn } = {}) {
   let model = null;
   let lastClass = "";
   let lastCheck = 0;
-  loadNsfwModel().then((m) => { model = m; }).catch(() => { model = false; });
+  let lastStatus = "";
+  const report = (state, reason = "") => {
+    const key = `${state}:${reason}`;
+    if (key === lastStatus) return;
+    lastStatus = key;
+    try { onStatus?.({ state, reason }); } catch { /* ignore */ }
+  };
+  report("loading", "Loading censor model");
+  loadNsfwModel().then((m) => {
+    model = m;
+    report("active", "Watching this screen");
+  }).catch((err) => {
+    model = false;
+    report("unavailable", err?.message || "Could not load censor model");
+  });
   function currentSource() {
     return (typeof sourceFn === "function" ? sourceFn() : sourceEl) || sourceEl;
   }
+  function sourceSize(src) {
+    const w = src.videoWidth || src.naturalWidth || src.width || canvas.width || 640;
+    const h = src.videoHeight || src.naturalHeight || src.height || canvas.height || 480;
+    return { w, h };
+  }
   function paintBlur(src) {
-    const w = src.videoWidth || src.width || canvas.width || 640;
-    const h = src.videoHeight || src.height || canvas.height || 480;
+    const { w, h } = sourceSize(src);
     if (!w || !h) return;
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
@@ -23717,13 +23860,17 @@ function startDisplayCensor(sourceEl, { enabledFn, sourceFn } = {}) {
             ["Porn", "Sexy", "Hentai"].includes(p.className) && p.probability > 0.45
           ));
           lastClass = hot ? "nsfw" : "safe";
-        } catch {
+          report("active", hot ? "Censoring detected adult content" : "Watching this screen");
+        } catch (err) {
           lastClass = lastClass || "nsfw";
+          report("unavailable", err?.message || "Could not scan this frame");
         }
       }
       if (model === false || lastClass === "nsfw") paintBlur(src);
       else if (model && lastClass === "safe") {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+      } else if (!model) {
+        report("loading", "Loading censor model");
       }
     }
     raf = requestAnimationFrame(tick);
@@ -23742,9 +23889,9 @@ function startDisplayCensor(sourceEl, { enabledFn, sourceFn } = {}) {
 async function currentMlCensorMode(dynamicId) {
   try {
     const policy = await api(`/dynamics/${dynamicId}/policy`);
-    return (policy?.ml_censor_mode || "off").toLowerCase();
+    return (policy?.ml_censor_mode || "client").toLowerCase();
   } catch {
-    return "off";
+    return "client";
   }
 }
 
@@ -23753,6 +23900,14 @@ function shouldEnableSubCensor(mode) {
   if (mode === "client" || mode === "cuda") return true;
   return clientCanRunMlCensor();
 }
+
+window.UbetraCensor = {
+  startDisplayCensor,
+  currentMlCensorMode,
+  shouldEnableSubCensor,
+  loadNsfwModel,
+  clientCanRunMlCensor,
+};
 
 function startSensorCanvas(videoEl, enabledFn) {
   const canvas = document.createElement("canvas");
@@ -23911,7 +24066,6 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
   const muteBtn = el("button", { type: "button", className: "ghost-btn" }, "Mute");
   const camBtn = el("button", { type: "button", className: "ghost-btn" }, "Camera off");
   const flipBtn = el("button", { type: "button", className: "ghost-btn" }, "Flip");
-  const sensorBtn = el("button", { type: "button", className: "ghost-btn" }, "Sensor");
   const webBtn = el("button", { type: "button", className: "ghost-btn" }, "Instructor");
   const chatInput = el("input", { type: "text", className: "video-call-chat-input", placeholder: "Chat…" });
   const chatSend = el("button", { type: "button", className: "ghost-btn" }, "Send");
@@ -23924,7 +24078,7 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
       controlsBox,
       chatLog,
       el("div", { className: "video-call-bar" }, [
-        muteBtn, camBtn, flipBtn, sensorBtn, webBtn, hangBtn,
+        muteBtn, camBtn, flipBtn, webBtn, hangBtn,
       ]),
       el("form", { className: "video-call-chat" }, [chatInput, chatSend]),
     ]);
@@ -23969,7 +24123,6 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
     chatLog,
     chatInput,
     controlsBox,
-    sensorBtn,
     afterSignal: "",
     pendingIce: [],
     sensorOn: false,
@@ -23993,12 +24146,37 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
   window.addEventListener("pagehide", ctl.onPageHide);
   api(`/dynamics/${dynamicId}/chat/settings`).then((s) => { ctl.e2eEnabled = !!s?.e2e_enabled; }).catch(() => {});
   if (!call.you_are_dominant) {
+    const censorStatus = el("p", { className: "video-censor-status" }, "Smart censor: loading…");
+    remoteVideo.parentElement?.appendChild(censorStatus);
+    ctl.censorStatus = censorStatus;
     currentMlCensorMode(dynamicId).then((mode) => {
-      if (!shouldEnableSubCensor(mode) || videoCallCtl !== ctl) return;
-      const censor = startDisplayCensor(remoteVideo, { enabledFn: () => videoCallCtl === ctl });
+      if (videoCallCtl !== ctl) return;
+      if (!shouldEnableSubCensor(mode)) {
+        censorStatus.textContent = mode === "off" ? "Smart censor: off" : "Smart censor: unavailable on this device";
+        return;
+      }
+      if (!clientCanRunMlCensor()) {
+        censorStatus.textContent = "Smart censor: unavailable (this browser cannot draw frames)";
+        return;
+      }
+      const censor = startDisplayCensor(remoteVideo, {
+        enabledFn: () => videoCallCtl === ctl,
+        onStatus: ({ state, reason }) => {
+          if (!ctl.censorStatus) return;
+          if (state === "loading") ctl.censorStatus.textContent = "Smart censor: loading…";
+          else if (state === "active") ctl.censorStatus.textContent = `Smart censor: active${reason ? ` — ${reason}` : ""}`;
+          else ctl.censorStatus.textContent = `Smart censor: unavailable${reason ? ` — ${reason}` : ""}`;
+        },
+      });
       ctl.displayCensor = censor;
-      remoteVideo.parentElement?.appendChild(censor.canvas);
-    }).catch(() => {});
+      const host = remoteVideo.parentElement;
+      if (host) {
+        if (getComputedStyle(host).position === "static") host.style.position = "relative";
+        host.appendChild(censor.canvas);
+      }
+    }).catch((err) => {
+      censorStatus.textContent = `Smart censor: unavailable — ${err?.message || "could not read setting"}`;
+    });
   }
 
   pc.onicecandidate = (ev) => {
@@ -24025,10 +24203,6 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
     ctl.camOff = !ctl.camOff;
     ctl.rawStream?.getVideoTracks().forEach((t) => { t.enabled = !ctl.camOff; });
     camBtn.textContent = ctl.camOff ? "Camera on" : "Camera off";
-  });
-  if (call.you_are_dominant) sensorBtn.classList.add("hidden");
-  sensorBtn.addEventListener("click", async () => {
-    await patchVideoControls(ctl, { sensor: !ctl.sensorOn });
   });
   flipBtn.addEventListener("click", async () => {
     const next = ctl.cameraFacing === "environment" ? "user" : "environment";
@@ -24074,8 +24248,6 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
     controlsBox.classList.remove("hidden");
     paintVideoDomControls(ctl, call.controls || {});
   }
-  paintVideoSensorButton(ctl, call.controls || {});
-
   if (isCaller) {
     try {
       const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: false });
@@ -24107,7 +24279,6 @@ async function joinVideoCall(dynamicId, call, { isCaller, alreadyAccepted, embed
       if (next.status === "active" && statusEl.textContent === "Calling…") statusEl.textContent = "Connecting…";
       applyVideoCallControls(ctl, next.controls || {});
       if (!embedded && next.you_are_dominant) paintVideoDomControls(ctl, next.controls || {});
-      paintVideoSensorButton(ctl, next.controls || {});
     } catch {
       /* ignore poll errors */
     }
@@ -24182,15 +24353,6 @@ async function refreshVideoCallChat(ctl) {
   ctl.chatLog.replaceChildren(...lines.map((line) => el("p", { className: "video-call-chat-line" }, line)));
 }
 
-function paintVideoSensorButton(ctl, controls) {
-  const btn = ctl?.sensorBtn;
-  if (!btn) return;
-  const on = controls?.sensor !== false;
-  btn.classList.toggle("hidden", !!ctl.youAreDominant);
-  btn.classList.toggle("active", on);
-  btn.textContent = on ? "Sensor on" : "Sensor off";
-}
-
 function paintVideoDomControls(ctl, controls) {
   const box = ctl.controlsBox;
   if (!box) return;
@@ -24260,7 +24422,6 @@ async function patchVideoControls(ctl, patch) {
     });
     applyVideoCallControls(ctl, call.controls || {});
     if (ctl.youAreDominant) paintVideoDomControls(ctl, call.controls || {});
-    paintVideoSensorButton(ctl, call.controls || {});
     const livePatch = {};
     if ("instructor_paused" in (patch || {})) livePatch.paused = !!patch.instructor_paused;
     if ("red_light" in (patch || {})) livePatch.red_light = !!patch.red_light;
@@ -27693,6 +27854,7 @@ function renderSettings() {
         }, "Open wiki"),
       ]));
       appendAndroidAppCard(stack, androidInfo);
+      stack.appendChild(buildPhoneCensorCard());
       stack.appendChild(buildDevicePermissionsCard());
       stack.appendChild(buildPhoneServerCard());
       stack.appendChild(buildWearOsCard());
@@ -28784,7 +28946,7 @@ function renderSettings() {
           ["cuda", "Prefer server GPU when available"],
         ].forEach(([v, l]) => {
           const o = el("option", { value: v }, l);
-          if (v === (policy.ml_censor_mode || "off")) o.selected = true;
+          if (v === (policy.ml_censor_mode || "client")) o.selected = true;
           censorMode.appendChild(o);
         });
         const playStatus = el("p", { className: "muted" });
@@ -28812,28 +28974,45 @@ function renderSettings() {
           playError,
         ]);
         if (optionalFeatureEnabled(featuresBundle, "tasks")) stack.appendChild(tasksCard);
+        const censorStatus = el("p", { className: "muted" }, "Checking on-device censor…");
         const censorCard = el("div", { className: "card stack" }, [
           el("h2", {}, "Smart censor"),
-          el("p", { className: "muted" }, "When on, only the sub’s screen is scanned (incoming video and Instructor). The keyholder’s view is not blurred. Uses on-device detection; server GPU is used only when that path is available."),
-          lockedSettingsWrap({
-            locked: playLocked,
-            children: el("label", {}, ["Mode", censorMode]),
-          }),
+          el("p", { className: "muted" }, "When on, only the sub’s screen is scanned (incoming video and Instructor). The keyholder’s view is not blurred. Either partner can change this; it does not need keyholder approval. Detection stays on this device."),
+          el("label", {}, ["Mode", censorMode]),
+          censorStatus,
         ]);
-        if (optionalFeatureEnabled(featuresBundle, "scene_workshop")) stack.appendChild(censorCard);
+        stack.appendChild(censorCard);
+        loadNsfwModel().then(() => {
+          censorStatus.textContent = clientCanRunMlCensor()
+            ? "On-device model is ready."
+            : "This browser cannot draw frames for the censor.";
+        }).catch((err) => {
+          censorStatus.textContent = `Censor model unavailable — ${err?.message || "load failed"}`;
+        });
+        let censorBaseline = censorMode.value;
+        draft.register({
+          isDirty: () => censorMode.value !== censorBaseline,
+          needsApproval: () => false,
+          save: async () => {
+            await api(`/dynamics/${initialDynamicId}/policy`, {
+              method: "PATCH",
+              body: JSON.stringify({ ml_censor_mode: censorMode.value }),
+            });
+            censorBaseline = censorMode.value;
+            return "Smart censor saved";
+          },
+        });
         let playBaseline = {
           push: taskPush.checked,
           reminders: reminderValue(),
           complete: completeNotify.checked,
           days: String(historyDays.value || "9"),
-          censor: censorMode.value,
         };
         const playChanged = () => (
           taskPush.checked !== playBaseline.push
           || reminderValue() !== playBaseline.reminders
           || completeNotify.checked !== playBaseline.complete
           || String(historyDays.value || "9") !== playBaseline.days
-          || censorMode.value !== playBaseline.censor
         );
         draft.register({
           isDirty: playChanged,
@@ -28874,14 +29053,6 @@ function renderSettings() {
                   requestedValue: Number(historyDays.value || 9),
                 }));
               }
-              if (censorMode.value !== playBaseline.censor) {
-                requests.push(postSettingsChangeRequest({
-                  dynamicId: initialDynamicId,
-                  settingKey: "video.ml_censor_mode",
-                  settingLabel: "Smart censor on sub display",
-                  requestedValue: censorMode.value,
-                }));
-              }
               await Promise.all(requests);
               playStatus.textContent = "Change request sent.";
               return "Change request sent";
@@ -28893,7 +29064,6 @@ function renderSettings() {
                 task_reminder_offsets: reminderChips.getOffsets(),
                 task_complete_notify: completeNotify.checked,
                 task_completed_history_days: Number(historyDays.value || 9),
-                ml_censor_mode: censorMode.value,
               }),
             });
             playBaseline = {
@@ -28901,7 +29071,6 @@ function renderSettings() {
               reminders: reminderValue(),
               complete: completeNotify.checked,
               days: String(historyDays.value || "9"),
-              censor: censorMode.value,
             };
             playStatus.textContent = "Task notifications saved.";
             return "Task notifications saved";
@@ -29719,6 +29888,7 @@ function renderSettings() {
         "Android app": "This device",
         "Update app": "This device",
         Permissions: "This device",
+        "Smart censor (phone-wide)": "This device",
         "Server": "This device",
         "Wear OS": "This device",
         Wiki: "Help",

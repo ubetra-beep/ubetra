@@ -1,0 +1,17 @@
+Vendored Smart censor web assets
+
+TensorFlow.js 3.21.0
+  https://github.com/tensorflow/tfjs
+  Apache License 2.0
+
+nsfwjs 2.4.2
+  https://github.com/infinitered/nsfwjs
+  MIT License
+
+NSFW MobileNet layers model (mobilenet_v2)
+  https://github.com/infinitered/nsfwjs/tree/master/models/mobilenet_v2
+  Weights: MIT (GantMan/nsfw_model; Infinite Red confirmed the nsfwjs models are MIT)
+  Classes: Drawing, Hentai, Neutral, Porn, Sexy
+
+These files are served from this install. The browser no longer loads the
+nsfwjs 2.4.2 default CloudFront URL, which is HTTP and has gone offline before.

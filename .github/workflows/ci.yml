@@ -59,8 +59,8 @@ jobs:
       - name: Tracking calendar
         run: python scripts/test_tracking_calendar.py
 
-      - name: Video sensor
-        run: python scripts/test_video_sensor.py
+      - name: Smart censor
+        run: python scripts/test_smart_censor.py
 
       - name: Stop app
         if: always()
@@ -94,8 +94,8 @@ jobs:
       - name: Tracking calendar
         run: python3 scripts/test_tracking_calendar.py
 
-      - name: Video sensor
-        run: python3 scripts/test_video_sensor.py
+      - name: Smart censor
+        run: python3 scripts/test_smart_censor.py
 
       - name: Compose logs on failure
         if: failure()

@@ -3,6 +3,19 @@
 All notable changes to UBETRA are documented here.
 Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be tagged when the maintainer declares it ready.
 
+## [1.21] — 2026-12-28
+
+### Added
+- Smart censor defaults to on-device (`client`). Either partner can change it without keyholder approval. The Settings card is always shown
+- Vendored TensorFlow.js, nsfwjs, and the NSFW MobileNet model so the censor does not depend on the old CloudFront URL
+- Video and Instructor show Smart censor status: loading, active, or unavailable with a reason
+- Android app: phone-wide on-device Smart censor with Accessibility overlay, MediaProjection capture, persistent notification, pause, sensitivity, and a per-app skip list
+
+### Changed
+- Video-call Sensor is back to keyholder-only and off by default. That control is separate from Smart censor
+- Service worker cache `ubetra-v244`
+- Android APK 0.93.0 (version code 94)
+
 ## [1.20] — 2026-12-24
 
 ### Added
@@ -12,8 +25,6 @@ Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be 
 - Switch mode on Playtime. The keyholder can offer a timed switch, a one-session switch, or a switch that lasts until a goal the sub drafts is met. A goal can also gift a switch: the sub drafts one goal or directs one scene, and the switch starts only after the keyholder approves it
 - Tasks, chastity, and the sub's existing goals keep running. Stored roles do not change
 - Marbles, folded Tracking, Orgasm Roulette, email-link sign-in, phone/watch offline logging, and the optional media plugin
-- On-device Sensor starts on for video calls. The submissive can turn it on or off without keyholder approval
-
 ### Security
 - Capacitor Android/core/CLI 7.6.11 (CVE-2026-103922) and patched mobile lockfile transitives (`tar` 8.0.2, `cross-spawn` 7.1.1, `@xmldom/xmldom`, `semver`, `glob`, `minimatch`)
 - Replaced unmaintained `python-jose` with PyJWT 2.15.1 (HS256 tokens unchanged)
