@@ -4,7 +4,7 @@
 
 Self-hosted private planner for consensual adult relationship dynamics. Runs as a Progressive Web App (PWA) on your own hardware — **not** a hosted SaaS.
 
-**User guide (features & workflows with screenshots):** [Wiki](https://github.com/ubetra-beep/ubetra/wiki) · source also in [`wiki/`](wiki/) in this repo.
+**User guide (features & workflows with screenshots):** [Wiki](https://github.com/ubetra-beep/ubetra/wiki) · source also in [`wiki/`](wiki/) in this repo. Start with [How to](https://github.com/ubetra-beep/ubetra/wiki/How-to), [Settings](https://github.com/ubetra-beep/ubetra/wiki/Settings), and the optional [Marbles](https://github.com/ubetra-beep/ubetra/wiki/Marbles) game.
 
 UBETRA is free. There is no paid tier and no cloud account for the app itself. If you want to tip the developer:
 
@@ -119,15 +119,18 @@ ubetra/
   backend/app/     FastAPI API + SQLite
   backend/seed/    Catalog seed data
   frontend/        Static PWA (HTML/CSS/JS — no build step)
+  wiki/            In-repo copy of the user guide, screenshots, and process flows
   deploy/caddy/    Example reverse-proxy snippet
-  VERSION          Current semver (0.x while beta)
+  VERSION          Current semver
 ```
 
 ---
 
 ## Status
 
-This is a **beta (`0.x`)**. Features and APIs may change before `1.0.0`.
+This is a **beta**. The current version is `1.19`. Features and APIs may change before a declared `1.0.0`.
+
+Until a partner joins, the person setting up a dynamic can edit app and AI settings and switch Dominant / Submissive. After pairing, the keyholder can allow or restrict the submissive’s settings access. **Marbles** is an optional Playtime game and stays off until **Game on**.
 
 ---
 

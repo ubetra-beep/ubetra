@@ -4,7 +4,7 @@ Route: `/#/settings` (optional `?dynamic={id}`)
 
 The top bar **Update** button (left of ☰) reloads this PWA or Android WebView after a server deploy. You stay signed in; granted camera / mic / notification permission is not reset.
 
-One sticky **Save** appears when something changed. Subs see **Submit settings change** for Dom-controlled fields, unless no partner has joined yet or the keyholder allowed the submissive to manage settings.
+One sticky **Save** appears when something changed. After a partner joins, Subs see **Submit settings change** for Dom-controlled fields, unless the keyholder turned on **Allow the submissive to manage settings**. Before anyone joins, the person setting up the dynamic can save those fields directly.
 
 Six groups (not a long list of accordions):
 
@@ -21,9 +21,13 @@ For the full module map and “how to use it,” see **[Features & Settings](Fea
 
 ![Settings — Dom](images/20-settings.png)
 
-![Settings scrolled](images/21-settings-lower.png)
+![Settings — AI & assistant](images/21-settings-lower.png)
 
 ![Settings — Sub](images/34-sub-settings.png)
+
+![Unpaired role switch](images/41-settings-unpaired-role.png)
+
+![Keyholder settings access](images/43-settings-keyholder-access.png)
 
 ---
 
@@ -41,14 +45,22 @@ Export / import JSON lives here too. Treat exports as **secret** (may include AP
 
 Switch, create, or view invite context. The **feature index** is the same grouped list as onboarding (Tracking / Playtime / Setup & knowledge / Chat). Detail cards (chastity policy, feelings notifications, orgasm-log fields, auto punish, task push, smart censor) only appear when that module is on.
 
-Feature toggles are Dom-controlled except partner-enableable sleep / cycle / manga. Before a partner joins, either role can change them and can switch Dominant / Submissive. After joining, the keyholder can allow the submissive to manage settings.
+Feature toggles are Dom-controlled except partner-enableable sleep / cycle / manga. Before a partner joins, either role can change them and can switch Dominant / Submissive from the **Your role** card. After joining, the keyholder card **Submissive settings access** holds **Allow the submissive to manage settings**. Restricted access is the default.
+
+The optional marble game has its own **Marbles** card here: **Game on** turns the 90-day bag on or off for the whole dynamic. See [Marbles](Marbles).
 
 ## AI & assistant
 
 **LLM API Configuration** is collapsed by default. Open it for the shared/personal key, named connections (text / adult / images), Batch test, and **Advanced AI routing**.
 
-- Dom: assistant tone and extra instructions  
-- **What to share with AI** (journals, stories, scenes, agreements, tracking) — full map: [AI context](AI-context)  
+![Advanced AI routing](images/42-settings-unpaired-ai-routing.png)
+
+- Unpaired members can assign routing and interview models even if they signed up as submissive.
+- After pairing, the keyholder manages routing unless **Allow the submissive to manage settings** is on.
+- Dom: assistant tone and extra instructions. A restricted Sub uses **Submit settings change**.
+- **What to share with AI** (journals, stories, scenes, agreements, tracking) — full map: [AI context](AI-context)
+
+![Sub AI settings after pairing](images/34b-sub-settings-ai.png)  
 
 ## Chat & privacy
 

@@ -34,35 +34,61 @@ Core that cannot be turned off: Ground rules, Interview, Kink list, Core knowled
 ```mermaid
 flowchart TD
   R[Register / login] --> D{Have a dynamic?}
-  D -->|no| C[Create dynamic as keyholder]
-  D -->|invite code| J[Join as submissive]
+  D -->|no| C[Create dynamic as Dominant or Submissive]
+  D -->|invite code| J[Join with complementary role]
   C --> Feat[Pick features]
   J --> Feat
   Feat --> K{Need AI?}
-  K -->|yes| L[Settings: AI connection]
+  K -->|yes| L[AI provider setup or Settings]
   K -->|no| N[Hubs]
   L --> SPTI[Optional SPTI paste]
   SPTI --> SV[Kink survey]
   SV --> IV[Dynamic interview]
   IV --> CK[Submit Core knowledge]
-  CK --> N
+  CK --> Pair{Partner joined?}
+  Pair -->|not yet| Solo[Unpaired: switch role and edit AI routing]
+  Pair -->|yes| N
+  Solo --> N
 ```
 
-Stuck? Interview not finishing blocks Playtime scene builder, training regimen, and acts. SPTI is optional.
+Stuck? Interview not finishing blocks Playtime scene builder, training regimen, and acts. SPTI is optional. Until a partner joins, Settings stays available to the person who created the dynamic.
 
 ---
 
-## Settings change as submissive
+## Pairing
 
 ```mermaid
 flowchart TD
-  Sub[Sub changes a Dom-controlled setting] --> Req[Chat: settings request]
+  Create[First partner creates dynamic] --> Invite[Share invite code]
+  Invite --> Join[Second partner joins]
+  Join --> Lock[Restricted settings become the default]
+  Lock --> Grant{Keyholder allows submissive settings?}
+  Grant -->|off| Request[Sub submits settings change]
+  Grant -->|on| Direct[Sub saves app and AI settings]
+  Request --> Approve[Keyholder approves or denies in Chat]
+```
+
+---
+
+## Settings access
+
+```mermaid
+flowchart TD
+  Who{Partner joined?}
+  Who -->|no| Solo[Unpaired member]
+  Solo --> Role[Switch Dominant / Submissive]
+  Solo --> AI[Save app settings, Advanced AI routing, interview models]
+  Who -->|yes| Paired{Who is saving?}
+  Paired -->|keyholder| Apply[Setting applies]
+  Paired -->|submissive| Toggle{Allow the submissive to manage settings?}
+  Toggle -->|on| Apply
+  Toggle -->|off| Req[Chat: settings request]
   Req --> Dom{Keyholder}
-  Dom -->|Approve| Apply[Setting applies]
+  Dom -->|Approve| Apply
   Dom -->|Deny| Keep[Old value stays]
 ```
 
-Dom-controlled examples: feature toggles, chat retain/clear/logs, feelings prompt mode, assistant tone, extra instructions, task push, smart censor. Sleep / cycle / manga can be enabled by either partner.
+Dom-controlled examples: feature toggles, chat retain/clear/logs, feelings prompt mode, assistant tone, extra instructions, task push, smart censor. Sleep / cycle / manga can be enabled by either partner. The grant toggle is **Allow the submissive to manage settings** on the keyholder **Submissive settings access** card.
 
 ---
 
@@ -198,6 +224,26 @@ flowchart TD
 ```
 
 If the assistant “knows too much” or “knows too little,” see [AI context](AI-context) rather than the scene form.
+
+---
+
+## Optional Marbles game
+
+```mermaid
+flowchart TD
+  Off[Marbles off] --> On[Keyholder: Settings Game on]
+  On --> Bag[90-day bag]
+  Bag --> Rule[Task or keyholder orgasm earns a pull]
+  Rule --> Pull[Keyholder: Pull Single or Pull all available]
+  Pull --> Hold[Up to 3 marbles]
+  Hold --> Play[Instructor uses the pulled endings]
+  Hold --> Log[Log without playing]
+  Play --> Move[Logged orgasm, ruin, or denial moves the bag]
+  Log --> Move
+  Move --> Bag
+```
+
+Full rules: [Marbles](Marbles).
 
 ---
 

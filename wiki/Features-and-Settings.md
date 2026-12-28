@@ -13,7 +13,7 @@ This page is the map of **what UBETRA can do** and **where you configure it**. S
 | Hub | Purpose | Typical use |
 |-----|---------|-------------|
 | **Tracking** | Day-to-day logs and status | History, chastity, orgasm/play log, feelings, sleep, cycle, punishment, journal, vault; Setup / Dynamic at the bottom |
-| **Playtime** | Games, AI scenes, tasks | Scene builder, spin the wheel, Instructor, tasks & acts, monthly manga (opt-in). Keyholder **Assistant Domme** bubble is on every dynamic page when AI is on — [Assistant Domme](Assistant-Domme) |
+| **Playtime** | Games, AI scenes, tasks | Scene builder, spin the wheel, Instructor, tasks & acts, monthly manga (opt-in), optional [Marbles](Marbles). Keyholder **Assistant Domme** bubble is on every dynamic page when AI is on — [Assistant Domme](Assistant-Domme) |
 | **Chat** | Conversation + activity feed | Messages, photos, system logs (lockups, tracking, settings approvals) |
 
 Each hub’s **☰** opens the same **feature index** as onboarding (filtered to that hub). Settings → **This dynamic** has the full index.
@@ -40,8 +40,9 @@ Each hub’s **☰** opens the same **feature index** as onboarding (filtered to
 | Sleep tracking | **Off** | Collapsible night log; Health Connect on Android (sleep permission only); Garmin / Apple optional |
 | Cycle tracking | **Off** | Period flow/symptoms; partner can view; Health Connect menstruation import |
 | Monthly manga | **Off** | One comic/month; either partner can enable |
+| Marbles | **Off** | Optional 90-day bag game. Settings → This dynamic → **Marbles** → **Game on**. Not part of the feature index. See [Marbles](Marbles) |
 
-Dom-controlled for most toggles; sleep / cycle / manga are partner-enableable.
+Dom-controlled for most toggles; sleep / cycle / manga are partner-enableable. Before a partner joins, either role can change the index.
 
 ---
 
@@ -59,8 +60,8 @@ Pick the active dynamic, then the **feature index** (same as [Onboarding](Onboar
 Open **LLM API Configuration** (collapsed) for keys and named connections.
 - Add **named AI connections** (Gemini, OpenAI, OpenRouter, LM Studio, OpenAI-compatible).
 - **Batch test** probes text / NSFW text / image / NSFW image.
-- **Advanced AI routing** assigns a connection per tool; red labels mean “needs a service.”
-- Dom sets assistant **tone** and extra instructions (Sub requests changes).
+- **Advanced AI routing** assigns a connection per tool; red labels mean “needs a service.” Unpaired members can save routing even if they signed up as submissive.
+- Dom sets assistant **tone** and extra instructions (Sub requests changes unless the keyholder allowed the submissive to manage settings).
 - Uncheck **AI enabled** to hide assist buttons and use the interview as a fill-in table. The keyholder **Assistant Domme** bubble and Chat with Assistant hide when AI is off; they stay if AI is on even without a key.
 
 Use this when Playtime scenes, journal assist, Domme review, Assistant Domme chat, or acts need a model that allows adult content.
@@ -88,9 +89,13 @@ Permissions, Android extras. Google Tasks UI is hidden until ready.
 
 ## Dom-controlled vs request flow
 
-When a Sub changes a Dom-controlled setting, Chat shows a **settings request** for the Dom to approve or deny. Examples: retain history, system events, clear-chat policy, feature toggles, feelings prompt mode, assistant tone.
+Until a partner joins, the person setting up the dynamic can save these fields and can switch Dominant / Submissive.
+
+After pairing, restricted access is the default. When a Sub changes a Dom-controlled setting, Chat shows a **settings request** for the Dom to approve or deny. Examples: retain history, system events, clear-chat policy, feature toggles, feelings prompt mode, assistant tone. The keyholder can turn on **Allow the submissive to manage settings**.
 
 ![Settings — Sub](images/34-sub-settings.png)
+
+![Keyholder settings access](images/43-settings-keyholder-access.png)
 
 ---
 
