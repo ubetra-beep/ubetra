@@ -3,7 +3,12 @@
 All notable changes to UBETRA are documented here.
 Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be tagged when the maintainer declares it ready.
 
-## [Unreleased]
+## [1.20] — 2026-12-24
+
+### Added
+- Sleep nights follow the recent majority: after weeks of sleep unlocks, unlogged nights get a sleep unlock automatically and locked sleep is the manual log. If locked sleep becomes the majority, the default flips back
+- Tracking hub calendar: tap a day or event dot to list that day’s lockups, unlocks, orgasms, play, and feelings
+- Days in chastity: opening a day also lists that day’s logged events
 
 ### Security
 - Capacitor Android/core/CLI 7.6.11 (CVE-2026-103922) and patched mobile lockfile transitives (`tar` 8.0.2, `cross-spawn` 7.1.1, `@xmldom/xmldom`, `semver`, `glob`, `minimatch`)
@@ -15,7 +20,7 @@ Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be 
 - Added `requirements.lock` for reproducible Python installs
 
 ### Changed
-- Service worker cache `ubetra-v166`
+- Service worker cache `ubetra-v167`
 
 ## [1.19] — 2026-12-21
 

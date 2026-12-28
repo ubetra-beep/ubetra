@@ -1664,13 +1664,23 @@ class HistoryDashboardOut(BaseModel):
     you_are_dominant: bool
 
 
+class HistoryChastityDayEventOut(BaseModel):
+    kind: str
+    title: str
+    at: str = ""
+    detail: str = ""
+
+
 class HistoryChastityDayOut(BaseModel):
     date: str
     status: str
     locked_seconds: int
     sleep_hours: float | None = None
     sleep_locked: bool | None = None
+    sleep_night: str | None = None
+    sleep_source: str | None = None
     sex_dots: list[str] = []
+    events: list[HistoryChastityDayEventOut] = []
 
 
 class HistoryChastityDaysPartnerOut(BaseModel):
@@ -1680,6 +1690,9 @@ class HistoryChastityDaysPartnerOut(BaseModel):
     whole_days: int
     partial_days: int
     free_days: int
+    sleep_default: str = "locked"
+    sleep_manual_action: str = "unlocked"
+    sleep_default_established: bool = False
 
 
 class HistoryChastityDaysOut(BaseModel):
@@ -1841,6 +1854,32 @@ class ChastityLockupUpdate(BaseModel):
     tags: list[str] | None = None
     ended_kind: Literal["unlocked", "released_orgasm", "released_timer", "historical"] | None = None
     clear_ended_at: bool = False
+
+
+class ChastitySleepNightLogIn(BaseModel):
+    for_membership_id: str
+    night_date: str
+    status: Literal["unlocked", "locked"]
+
+
+class ChastitySleepDefaultPartnerOut(BaseModel):
+    membership_id: str
+    default: str
+    manual_action: str
+    window_days: int
+    nights_counted: int
+    unlocked_nights: int
+    locked_nights: int
+    established: bool
+    sleep_start: str
+    sleep_end: str
+    sleep_sample_count: int = 0
+    nights: list[dict] = []
+
+
+class ChastitySleepDefaultsOut(BaseModel):
+    assigned: int = 0
+    partners: list[ChastitySleepDefaultPartnerOut]
 
 
 class ChastityBreakCreate(BaseModel):

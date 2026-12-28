@@ -1,7 +1,7 @@
 const API = "/api";
 const TOKEN_KEY = "ubetra_token";
 /** Keep in sync with frontend/sw.js CACHE when shipping UI. */
-const CLIENT_SW_CACHE = "ubetra-v166";
+const CLIENT_SW_CACHE = "ubetra-v167";
 const THEME_KEY = "ubetra_theme";
 const THEME_OPTIONS = [
   { id: "midnight", label: "Midnight", themeColor: "#1a1a1a", swatchA: "#c084fc", swatchB: "#a855f7" },
@@ -6719,9 +6719,34 @@ function lockupCoversLocalDay(lockup, dateStr) {
 }
 
 function chastityDayStatusLine(status) {
-  if (status === "full") return "Full day locked. Add a sleep unlock so this day is not counted as fully locked.";
+  if (status === "full") return "Full day locked. Breaks longer than 20 minutes keep this day from counting as fully locked.";
   if (status === "partial") return "Partly locked.";
   return "Free. No lockup covers this day.";
+}
+
+function sleepDefaultLabel(defaultStatus) {
+  return defaultStatus === "unlocked" ? "sleep unlocks" : "locked sleep";
+}
+
+function lastCompletedSleepNightDate() {
+  const nowLocal = new Date();
+  const night = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
+  if (nowLocal.getHours() < 7) night.setDate(night.getDate() - 1);
+  return `${night.getFullYear()}-${String(night.getMonth() + 1).padStart(2, "0")}-${String(night.getDate()).padStart(2, "0")}`;
+}
+
+function sleepDefaultSummary(info) {
+  if (!info) return "Sleep nights stay locked unless a sleep unlock is logged.";
+  const counted = Number(info.nights_counted || 0);
+  const unlocked = Number(info.unlocked_nights || 0);
+  const locked = Number(info.locked_nights || 0);
+  if (!info.established) {
+    return `Sleep default stays locked until a clear majority shows up (${counted} recent lockup night${counted === 1 ? "" : "s"} so far). Log sleep unlocks on nights you were unlocked.`;
+  }
+  if (info.default === "unlocked") {
+    return `Sleep unlocks are the current default from the last ${info.window_days} days (${unlocked} unlocked, ${locked} locked). Unlogged nights get a sleep unlock automatically. Log locked sleep when you stayed locked.`;
+  }
+  return `Locked sleep is the current default from the last ${info.window_days} days (${locked} locked, ${unlocked} unlocked). Log a sleep unlock on nights you were unlocked.`;
 }
 
 async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChanged } = {}) {
@@ -6736,11 +6761,20 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
   });
   document.body.appendChild(backdrop);
   try {
-    const [lockups, coveringRaw, settings] = await Promise.all([
+    const monthKey = String(day.date || "").slice(0, 7);
+    const [yearPart, monthPart] = monthKey.split("-");
+    const tz = displayTimeZone() || "";
+    const usersQuery = membershipId ? `&users=${encodeURIComponent(membershipId)}` : "";
+    const [lockups, coveringRaw, settings, sleepDefaults, calendar] = await Promise.all([
       api(`/dynamics/${dynamicId}/chastity`),
       api(`/dynamics/${dynamicId}/chastity?on=${encodeURIComponent(day.date || "")}`),
       api(`/dynamics/${dynamicId}/chastity/settings`).catch(() => ({ unlock_presets: [] })),
+      api(`/dynamics/${dynamicId}/chastity/sleep-defaults`).catch(() => ({ partners: [] })),
+      yearPart && monthPart
+        ? api(`/dynamics/${dynamicId}/tracking-calendar?range=month&year=${encodeURIComponent(yearPart)}&month=${encodeURIComponent(String(Number(monthPart)))}&tz=${encodeURIComponent(tz)}${usersQuery}`).catch(() => null)
+        : Promise.resolve(null),
     ]);
+    const dayEvents = ((calendar && calendar.days) || []).find((row) => row.date === day.date) || { date: day.date, events: day.events || [] };
     const covering = (coveringRaw || []).filter((lockup) => {
       if (membershipId && lockup.for_membership_id !== membershipId) return false;
       return lockupCoversLocalDay(lockup, day.date);
@@ -6748,6 +6782,11 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
     const configuredSleep = (settings.unlock_presets || []).find((preset) => isSleepPreset(preset))
       || { name: "Sleep", break_type: "authorized_sleep", start: "23:00", end: "07:00" };
     const memberId = membershipId || covering[0]?.for_membership_id || "";
+    const sleepDefault = (sleepDefaults.partners || []).find((row) => row.membership_id === memberId) || null;
+    const nightInfo = (sleepDefault?.nights || []).find((row) => row.night_date === day.date) || null;
+    const nightStatus = day.sleep_night || nightInfo?.status || (day.sleep_locked === false ? "unlocked" : day.sleep_locked ? "locked" : "");
+    const nightSource = day.sleep_source || nightInfo?.source || "";
+    const defaultStatus = sleepDefault?.default || "locked";
     const { preset: sleep, average: sleepAverage } = sleepPresetWithAverage(configuredSleep, lockups, memberId);
     const startInput = el("input", { type: "datetime-local" });
     const endInput = el("input", { type: "datetime-local" });
@@ -6813,31 +6852,98 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
       showToast(clipped.clipped ? "Sleep unlock added, trimmed to this lockup." : "Sleep unlock added.");
     }
 
+    async function logSleepNight(status) {
+      if (!memberId) {
+        err.textContent = "No partner is selected for this night.";
+        err.classList.remove("hidden");
+        return;
+      }
+      err.classList.add("hidden");
+      await api(`/dynamics/${dynamicId}/chastity/sleep-nights`, {
+        method: "POST",
+        body: JSON.stringify({
+          for_membership_id: memberId,
+          night_date: day.date,
+          status,
+        }),
+      });
+      backdrop.remove();
+      onChanged?.();
+      showToast(status === "locked" ? "Locked sleep logged." : "Sleep unlock logged.");
+    }
+
+    const nightLine = nightStatus
+      ? `This night: ${nightStatus === "unlocked" ? "sleep unlock" : "locked sleep"}${nightSource === "auto" ? " (auto-assigned)" : nightSource === "manual" ? " (logged)" : ""}.`
+      : "";
     const lockedNodes = covering.length ? [
       el("div", { className: "stack" }, covering.map((lockup) => el("p", {}, `${lockup.status} · ${formatLocalDateTime(lockup.started_at)} – ${lockup.ended_at ? formatLocalDateTime(lockup.ended_at) : "ongoing"}`))),
       covering.length > 1 ? el("label", { className: "stack" }, ["Lockup", lockupSelect]) : null,
+      el("p", { className: "muted" }, sleepDefaultSummary(sleepDefault)),
+      nightLine ? el("p", {}, nightLine) : null,
       sleepAverage
         ? el("p", { className: "muted" }, `Sleep times are the average of ${sleepAverage.count} past Sleep unlock${sleepAverage.count === 1 ? "" : "s"}: unlock ${formatTimeOfDay(sleepAverage.start)}, locked again ${formatTimeOfDay(sleepAverage.end)}.`)
         : null,
       clipNote,
-      el("button", {
-        type: "button",
-        className: "primary-btn",
-        onClick: async () => {
-          try {
-            const span = applySleepWindow();
-            if (!span) {
-              err.textContent = clipNote.textContent || "That sleep window is outside this lockup.";
-              err.classList.remove("hidden");
-              return;
-            }
-            await postBreak(span.started_at, span.ended_at);
-          } catch (ex) {
-            err.textContent = ex.message;
-            err.classList.remove("hidden");
-          }
-        },
-      }, "Add sleep unlock"),
+      defaultStatus === "unlocked" && nightStatus !== "locked"
+        ? el("button", {
+            type: "button",
+            className: "primary-btn",
+            onClick: async () => {
+              try {
+                await logSleepNight("locked");
+              } catch (ex) {
+                err.textContent = ex.message;
+                err.classList.remove("hidden");
+              }
+            },
+          }, "Log locked sleep")
+        : el("button", {
+            type: "button",
+            className: "primary-btn",
+            onClick: async () => {
+              try {
+                if (nightStatus === "unlocked") {
+                  await logSleepNight("unlocked");
+                  return;
+                }
+                const span = applySleepWindow();
+                if (!span) {
+                  err.textContent = clipNote.textContent || "That sleep window is outside this lockup.";
+                  err.classList.remove("hidden");
+                  return;
+                }
+                await postBreak(span.started_at, span.ended_at);
+              } catch (ex) {
+                err.textContent = ex.message;
+                err.classList.remove("hidden");
+              }
+            },
+          }, nightStatus === "unlocked" ? "Keep sleep unlock" : "Add sleep unlock"),
+      nightStatus === "unlocked"
+        ? el("button", {
+            type: "button",
+            className: "ghost-btn",
+            onClick: async () => {
+              try {
+                await logSleepNight("locked");
+              } catch (ex) {
+                err.textContent = ex.message;
+                err.classList.remove("hidden");
+              }
+            },
+          }, "Switch to locked sleep")
+        : el("button", {
+            type: "button",
+            className: "ghost-btn",
+            onClick: async () => {
+              try {
+                await logSleepNight("unlocked");
+              } catch (ex) {
+                err.textContent = ex.message;
+                err.classList.remove("hidden");
+              }
+            },
+          }, "Switch to sleep unlock"),
       el("label", { className: "stack" }, ["Custom start", startInput]),
       el("label", { className: "stack" }, ["Custom end", endInput]),
       el("button", {
@@ -6925,8 +7031,9 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
 
     applySleepWindow();
     card.replaceChildren(...[
-      el("h3", {}, day.date || "Day"),
+      el("h3", {}, calendarDayHeading(day.date) || day.date || "Day"),
       el("p", {}, chastityDayStatusLine(day.status)),
+      renderTrackingDayEvents(dayEvents, { dynamicId, emptyText: "No logged events on this day." }),
       ...lockedNodes,
       ...freeNodes,
       !covering.length && !memberId ? el("p", { className: "muted" }, "No lockup covers this day.") : null,
@@ -6972,7 +7079,13 @@ function renderChastityDayCell(day, { dynamicId = "", membershipId = "", onChang
   const dots = el("div", { className: "chastity-sex-dots" });
   (day.sex_dots || []).forEach((kind) => {
     const label = kind === "denied" ? "Denied / milking" : kind === "ruined" ? "Ruined orgasm" : "Full orgasm";
-    dots.appendChild(el("span", { className: `chastity-sex-dot ${kind}`, title: label }));
+    const dot = el("span", { className: `chastity-sex-dot ${kind}`, title: `${label}. Show events for this day.` });
+    dot.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (dynamicId) openChastityDaySheet(dynamicId, day, { membershipId, onChanged });
+    });
+    dots.appendChild(dot);
   });
   host.appendChild(dots);
   return host;
@@ -6999,7 +7112,7 @@ function renderChastityCalendar(days, { dynamicId = "", membershipId = "", onCha
   });
   wrap.appendChild(el("p", { className: "muted" }, "Bright = full calendar day locked (breaks ≤20m) · Outlined = partial (2h+) · Dim = free · Whole days = rolling 24h streaks"));
   wrap.appendChild(el("p", { className: "muted" }, "Sleep ring = night ending that morning. Solid = slept locked · Dotted = slept unlocked. Red < 6.6h · Yellow 6.6–7.2h · Green > 7.2h"));
-  wrap.appendChild(el("p", { className: "muted" }, "Dots: red = denied / milking / partial-milking · blue = ruined orgasm · green = full orgasm"));
+  wrap.appendChild(el("p", { className: "muted" }, "Dots: red = denied / milking / partial-milking · blue = ruined orgasm · green = full orgasm. Tap a dot to see that day’s events."));
   return wrap;
 }
 
@@ -7257,6 +7370,9 @@ function renderHistoryReport(dynamicId, reportId) {
         data.partners.forEach((partner) => {
           nodes.push(el("div", { className: "card stack" }, [
             el("h2", {}, partner.name),
+            el("p", { className: "muted" }, partner.sleep_default_established
+              ? `Sleep default: ${sleepDefaultLabel(partner.sleep_default)}. Manual log: ${partner.sleep_manual_action === "locked" ? "locked sleep" : "sleep unlock"}.`
+              : "Sleep default stays locked until recent nights show a clear majority."),
             renderMetricTiles([
               { label: "Rolling whole days", value: partner.whole_days },
               { label: "Partial days", value: partner.partial_days },
@@ -8422,18 +8538,56 @@ function renderChastityTimeline(lockups, partnerName, opts = {}) {
   ]);
 }
 
+function calendarDayHeading(dateStr) {
+  const d = new Date(`${dateStr}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr || "Day";
+  return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+}
+
+function renderTrackingDayEvents(day, { dynamicId, emptyText } = {}) {
+  const events = day?.events || [];
+  if (!events.length) {
+    return el("p", { className: "muted" }, emptyText || `${calendarDayHeading(day?.date)}: no events`);
+  }
+  const list = el("div", { className: "stack tracking-cal-day-events" }, [
+    el("strong", {}, calendarDayHeading(day.date)),
+    el("p", { className: "muted" }, `${events.length} event${events.length === 1 ? "" : "s"}`),
+  ]);
+  events.forEach((ev) => {
+    list.appendChild(
+      el("button", {
+        type: "button",
+        className: "tracking-cal-event-row",
+        onClick: () => {
+          if (ev.path) navigate(ev.path);
+          else if (dynamicId) navigate(`/dynamic/${dynamicId}/track`);
+        },
+      }, [
+        el("span", { className: `tracking-cal-dot kind-${ev.kind} group-${ev.type_group || ""}` }),
+        el("span", { className: "tracking-cal-event-copy" }, [
+          el("span", { className: "tracking-cal-event-title" }, ev.title || "Event"),
+          el("span", { className: "muted tracking-cal-event-when" }, formatLocalDateTime(ev.at)),
+          ev.detail ? el("span", { className: "muted tracking-cal-event-detail" }, ev.detail) : null,
+        ]),
+      ])
+    );
+  });
+  return list;
+}
+
 function renderTrackingEventsCalendar(dynamicId, partners) {
   const rangeState = { value: "month" };
   const typeState = { chastity: true, orgasms: true, feelings: true };
   const userState = new Set((partners || []).map((p) => p.id));
+  const selected = { date: "", daysByDate: {} };
 
   const host = el("div", { className: "card stack tracking-cal-card" }, [
     el("h2", {}, "Calendar"),
-    el("p", { className: "muted" }, "Tap a dot for that day’s event. Month keeps days light; last 7 days shows more per day."),
+    el("p", { className: "muted" }, "Tap a day or event dot to see that day’s events. Month keeps days light; last 7 days shows more per day."),
   ]);
   const filters = el("div", { className: "stack tracking-cal-filters" });
   const gridHost = el("div", { className: "tracking-cal-grid-host" });
-  const detailHost = el("div", { className: "tracking-cal-detail muted" }, "Select a day or event.");
+  const detailHost = el("div", { className: "tracking-cal-detail muted" }, "Select a day or event dot.");
   host.appendChild(filters);
   host.appendChild(gridHost);
   host.appendChild(detailHost);
@@ -8442,13 +8596,68 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
     return Object.entries(typeState).filter(([, on]) => on).map(([k]) => k).join(",");
   }
 
+  function calendarQuery() {
+    const users = [...userState].join(",");
+    const tz = displayTimeZone() || "";
+    return `/dynamics/${dynamicId}/tracking-calendar?range=${rangeState.value}&types=${encodeURIComponent(selectedTypes())}&users=${encodeURIComponent(users)}&tz=${encodeURIComponent(tz)}`;
+  }
+
+  function markSelectedCells() {
+    gridHost.querySelectorAll(".tracking-cal-cell").forEach((cell) => {
+      const on = !!selected.date && cell.dataset.date === selected.date;
+      cell.classList.toggle("selected", on);
+      cell.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function closeDay() {
+    selected.date = "";
+    markSelectedCells();
+    detailHost.className = "tracking-cal-detail muted";
+    detailHost.replaceChildren("Select a day or event dot.");
+  }
+
+  function showDay(day) {
+    if (selected.date === day.date) {
+      closeDay();
+      return;
+    }
+    selected.date = day.date;
+    markSelectedCells();
+    detailHost.className = "tracking-cal-detail";
+    detailHost.replaceChildren(renderTrackingDayEvents(day, { dynamicId }));
+  }
+
+  function onDocPointer(ev) {
+    if (!host.isConnected) {
+      cleanup();
+      return;
+    }
+    if (!selected.date) return;
+    if (host.contains(ev.target)) return;
+    closeDay();
+  }
+
+  function onDocKey(ev) {
+    if (!host.isConnected) {
+      cleanup();
+      return;
+    }
+    if (ev.key === "Escape" && selected.date) closeDay();
+  }
+
+  function cleanup() {
+    document.removeEventListener("pointerdown", onDocPointer);
+    document.removeEventListener("keydown", onDocKey);
+  }
+
+  document.addEventListener("pointerdown", onDocPointer);
+  document.addEventListener("keydown", onDocKey);
+
   async function reload() {
     gridHost.replaceChildren(el("p", { className: "muted" }, "Loading…"));
-    const users = [...userState].join(",");
     try {
-      const data = await api(
-        `/dynamics/${dynamicId}/tracking-calendar?range=${rangeState.value}&types=${encodeURIComponent(selectedTypes())}&users=${encodeURIComponent(users)}`
-      );
+      const data = await api(calendarQuery());
       paint(data);
     } catch (err) {
       gridHost.replaceChildren(el("p", { className: "error" }, err.message));
@@ -8456,6 +8665,8 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
   }
 
   function paint(data) {
+    selected.daysByDate = {};
+    const keepDate = selected.date;
     const grid = el("div", {
       className: `tracking-cal-grid range-${data.range}`,
     });
@@ -8467,9 +8678,13 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
       }
     }
     data.days.forEach((day) => {
+      selected.daysByDate[day.date] = day;
       const cell = el("button", {
         type: "button",
         className: `tracking-cal-cell ${day.events.length ? "has-events" : ""}`,
+        "data-date": day.date,
+        "aria-pressed": "false",
+        "aria-label": `${calendarDayHeading(day.date)}${day.events.length ? `, ${day.events.length} event${day.events.length === 1 ? "" : "s"}` : ""}`,
       });
       const dayNum = Number(day.date.slice(-2));
       cell.appendChild(el("span", { className: "tracking-cal-daynum" }, String(dayNum)));
@@ -8478,16 +8693,11 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
       }
       const dots = el("div", { className: "tracking-cal-dots" });
       day.visible_events.forEach((ev) => {
-        const dot = el("button", {
-          type: "button",
+        dots.appendChild(el("span", {
           className: `tracking-cal-dot kind-${ev.kind} group-${ev.type_group}`,
           title: ev.title,
-          onClick: (e) => {
-            e.stopPropagation();
-            showEvent(ev);
-          },
-        });
-        dots.appendChild(dot);
+          "aria-hidden": "true",
+        }));
       });
       if (day.overflow > 0) {
         dots.appendChild(el("span", { className: "tracking-cal-overflow" }, `+${day.overflow}`));
@@ -8497,46 +8707,12 @@ function renderTrackingEventsCalendar(dynamicId, partners) {
       grid.appendChild(cell);
     });
     gridHost.replaceChildren(grid);
-  }
-
-  function showDay(day) {
-    if (!day.events.length) {
-      detailHost.replaceChildren(el("p", { className: "muted" }, `${day.date}: no events`));
-      return;
+    if (keepDate && selected.daysByDate[keepDate]) {
+      selected.date = "";
+      showDay(selected.daysByDate[keepDate]);
+    } else {
+      closeDay();
     }
-    const list = el("div", { className: "stack" }, [
-      el("strong", {}, day.date),
-    ]);
-    day.events.forEach((ev) => {
-      list.appendChild(
-        el("button", {
-          type: "button",
-          className: "tracking-cal-event-row",
-          onClick: () => {
-            if (ev.path) navigate(ev.path);
-          },
-        }, [
-          el("span", { className: `tracking-cal-dot kind-${ev.kind}` }),
-          el("span", {}, `${ev.title}${ev.detail ? ` — ${ev.detail}` : ""}`),
-        ])
-      );
-    });
-    detailHost.replaceChildren(list);
-  }
-
-  function showEvent(ev) {
-    detailHost.replaceChildren(
-      el("div", { className: "stack" }, [
-        el("strong", {}, ev.title),
-        ev.detail ? el("p", {}, ev.detail) : null,
-        el("p", { className: "muted" }, formatLocalDateTime(ev.at)),
-        el("button", {
-          className: "ghost-btn",
-          type: "button",
-          onClick: () => navigate(ev.path || `/dynamic/${dynamicId}/track`),
-        }, "Open"),
-      ])
-    );
   }
 
   const rangeRow = el("div", { className: "row wrap" });
@@ -8636,6 +8812,13 @@ function renderTrackingHub(dynamicId) {
         );
       } else {
         stack.appendChild(list);
+      }
+
+      const calendarOn = ["chastity", "org_tracking", "feelings"].some((id) =>
+        isFacetEnabled({ id }, enabledFeatures)
+      );
+      if (calendarOn) {
+        stack.appendChild(renderTrackingEventsCalendar(dynamicId, dynamic.partners || []));
       }
 
       const setupItems = FACET_SECTIONS.flatMap((section) => section.items).filter((facet) =>
@@ -16813,8 +16996,9 @@ function renderChastity(dynamicId) {
     api(`/dynamics/${dynamicId}/chastity-goals`).catch(() => null),
     loadDynamic(dynamicId),
     api(`/dynamics/${dynamicId}/tracking`).catch(() => []),
+    api(`/dynamics/${dynamicId}/chastity/sleep-defaults`).catch(() => ({ partners: [] })),
   ])
-    .then(([overview, settings, lockups, limitProposals, tagData, goalsData, , orgasmEntries]) => {
+    .then(([overview, settings, lockups, limitProposals, tagData, goalsData, , orgasmEntries, sleepDefaults]) => {
       const dynamic = state.currentDynamic;
       const you = dynamic.partners.find((p) => p.is_you);
       const error = el("div", { className: "error hidden" });
@@ -16921,6 +17105,37 @@ function renderChastity(dynamicId) {
         } else if (partner.state === "on_break") {
           hero.appendChild(el("p", { className: "lockup-timer break" }, partner.break_duration_label));
         }
+        const sleepDefault = (sleepDefaults.partners || []).find((row) => row.membership_id === partner.membership_id) || null;
+        const sleepCard = partner.role === "submissive"
+          ? el("div", { className: "card stack" }, [
+              el("h2", {}, "Sleep nights"),
+              el("p", { className: "muted" }, sleepDefaultSummary(sleepDefault)),
+            ])
+          : null;
+        if (sleepCard && (settings.you_are_dominant || you?.id === partner.membership_id)) {
+          const nightDate = lastCompletedSleepNightDate();
+          const exceptionLocked = sleepDefault?.default === "unlocked";
+          sleepCard.appendChild(el("button", {
+            type: "button",
+            className: "primary-btn",
+            onClick: async () => {
+              try {
+                await api(`/dynamics/${dynamicId}/chastity/sleep-nights`, {
+                  method: "POST",
+                  body: JSON.stringify({
+                    for_membership_id: partner.membership_id,
+                    night_date: nightDate,
+                    status: exceptionLocked ? "locked" : "unlocked",
+                  }),
+                });
+                renderChastity(dynamicId);
+              } catch (err) {
+                error.textContent = err.message;
+                error.classList.remove("hidden");
+              }
+            },
+          }, exceptionLocked ? "Log locked sleep" : "Log sleep unlock"));
+        }
         if (partner.timer_overdue && partner.active_lockup_id && settings.you_are_dominant) {
           const timerBanner = el("div", { className: "chastity-timer-overdue stack" }, [
             el("p", {}, `${partner.name}'s lock timer is up.`),
@@ -16973,6 +17188,7 @@ function renderChastity(dynamicId) {
           hero.appendChild(el("p", { className: "chastity-timer-overdue-note" }, "Lock timer finished — waiting on keyholder."));
         }
         stack.appendChild(hero);
+        if (sleepCard) stack.appendChild(sleepCard);
 
         stack.appendChild(el("div", { className: "card chastity-stats-grid" }, [
           el("div", { className: "chastity-stat" }, [
@@ -17273,10 +17489,35 @@ function renderChastity(dynamicId) {
             onClick: () => showUnlockDisambiguation(),
           }, "Temporary unlock"));
           const sleepAverage = averageSleepUnlockTimes(lockups, partner.membership_id);
+          const sleepDefault = (sleepDefaults.partners || []).find((row) => row.membership_id === partner.membership_id) || null;
+          actions.appendChild(el("p", { className: "muted" }, sleepDefaultSummary(sleepDefault)));
           if (sleepAverage) {
             actions.appendChild(el("p", { className: "muted" }, `Sleep uses the average of ${sleepAverage.count} past Sleep unlock${sleepAverage.count === 1 ? "" : "s"}: unlock ${formatTimeOfDay(sleepAverage.start)}, locked again ${formatTimeOfDay(sleepAverage.end)}.`));
           }
+          if (sleepDefault?.default === "unlocked") {
+            actions.appendChild(el("button", {
+              className: "primary-btn",
+              type: "button",
+              onClick: async () => {
+                try {
+                  await api(`/dynamics/${dynamicId}/chastity/sleep-nights`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                      for_membership_id: partner.membership_id,
+                      night_date: lastCompletedSleepNightDate(),
+                      status: "locked",
+                    }),
+                  });
+                  renderChastity(dynamicId);
+                } catch (err) {
+                  error.textContent = err.message;
+                  error.classList.remove("hidden");
+                }
+              },
+            }, "Log locked sleep"));
+          }
           (settings.unlock_presets || []).forEach((preset) => {
+            if (sleepDefault?.default === "unlocked" && isSleepPreset(preset)) return;
             const applied = sleepPresetWithAverage(preset, lockups, partner.membership_id);
             const label = applied.average
               ? `${preset.name || "Sleep"} · ${formatTimeOfDay(applied.average.start)}–${formatTimeOfDay(applied.average.end)}`
