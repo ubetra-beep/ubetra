@@ -1,7 +1,7 @@
 const API = "/api";
 const TOKEN_KEY = "ubetra_token";
 /** Keep in sync with frontend/sw.js CACHE when shipping UI. */
-const CLIENT_SW_CACHE = "ubetra-v165";
+const CLIENT_SW_CACHE = "ubetra-v166";
 const THEME_KEY = "ubetra_theme";
 const THEME_OPTIONS = [
   { id: "midnight", label: "Midnight", themeColor: "#1a1a1a", swatchA: "#c084fc", swatchB: "#a855f7" },
@@ -4866,7 +4866,9 @@ async function ensureMermaid() {
   if (window.mermaid) return window.mermaid;
   await new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js";
+    script.src = "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js";
+    script.integrity = "sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2";
+    script.crossOrigin = "anonymous";
     script.onload = resolve;
     script.onerror = reject;
     document.head.appendChild(script);
@@ -20214,6 +20216,10 @@ async function loadNsfwModel() {
     if (existing) return resolve();
     const s = document.createElement("script");
     s.src = src;
+    s.integrity = src.includes("tf.min.js")
+      ? "sha384-BlEG32Mzg9flv5v1KUCKonaGUK4RwdyD4EwaY/yPSyKSN7g4LI/elJN8yAq47GOb"
+      : "sha384-UNkr/FYUNN09PGfbBsfDOiD5ji8GMoWCNSLXL6mSlJ5N2PgXxaprH5zAisHyp2c6";
+    s.crossOrigin = "anonymous";
     s.async = true;
     s.onload = resolve;
     s.onerror = () => reject(new Error("Could not load censor model"));

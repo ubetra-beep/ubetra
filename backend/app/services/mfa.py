@@ -5,7 +5,8 @@ import random
 import string
 from datetime import datetime, timedelta
 
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
 
 from ..auth import hash_password, verify_password
@@ -51,7 +52,7 @@ def create_mfa_token(user_id: str, challenge_id: str) -> str:
 def decode_mfa_token(token: str) -> dict:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-    except JWTError as exc:
+    except InvalidTokenError as exc:
         raise ValueError("Invalid or expired verification session") from exc
     if payload.get("purpose") != MFA_PURPOSE or not payload.get("sub") or not payload.get("cid"):
         raise ValueError("Invalid verification session")
