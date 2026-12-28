@@ -4,7 +4,7 @@ Route: `/#/settings` (optional `?dynamic={id}`)
 
 The top bar **Update** button (left of ☰) reloads this PWA or Android WebView after a server deploy. You stay signed in; granted camera / mic / notification permission is not reset.
 
-One sticky **Save** appears when something changed. Subs see **Submit settings change** for Dom-controlled fields.
+One sticky **Save** appears when something changed. Subs see **Submit settings change** for Dom-controlled fields, unless no partner has joined yet or the keyholder allowed the submissive to manage settings.
 
 Six groups (not a long list of accordions):
 
@@ -41,7 +41,7 @@ Export / import JSON lives here too. Treat exports as **secret** (may include AP
 
 Switch, create, or view invite context. The **feature index** is the same grouped list as onboarding (Tracking / Playtime / Setup & knowledge / Chat). Detail cards (chastity policy, feelings notifications, orgasm-log fields, auto punish, task push, smart censor) only appear when that module is on.
 
-Feature toggles are Dom-controlled except partner-enableable sleep / cycle / manga.
+Feature toggles are Dom-controlled except partner-enableable sleep / cycle / manga. Before a partner joins, either role can change them and can switch Dominant / Submissive. After joining, the keyholder can allow the submissive to manage settings.
 
 ## AI & assistant
 

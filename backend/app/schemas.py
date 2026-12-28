@@ -174,6 +174,10 @@ class DynamicJoin(BaseModel):
     display_name: str | None = Field(default=None, max_length=64)
 
 
+class DynamicRoleUpdate(BaseModel):
+    role: PartnerRole
+
+
 class PartnerOut(BaseModel):
     id: str
     display_name: str
@@ -783,6 +787,9 @@ class SettingsRequestResolve(BaseModel):
 
 class DynamicPolicyOut(BaseModel):
     you_are_dominant: bool
+    can_manage_settings: bool = True
+    partner_joined: bool = False
+    sub_can_manage_settings: bool = False
     chastity_sub_can_delete_breaks: bool
     chastity_auto_relock_after_orgasm: bool = True
     chastity_unlock_presets: list[dict] = Field(default_factory=list)
@@ -807,6 +814,7 @@ class DynamicPolicyUpdate(BaseModel):
     task_complete_notify: bool | None = None
     task_completed_history_days: int | None = None
     ml_censor_mode: str | None = None
+    sub_can_manage_settings: bool | None = None
 
 
 class PushPublicKeyOut(BaseModel):
@@ -1153,6 +1161,7 @@ class AiToolStatusOut(BaseModel):
 
 class AiRoutingOut(BaseModel):
     dynamic_id: str | None = None
+    can_manage_settings: bool = True
     default_ai_service_id: str | None = None
     adult_ai_service_id: str | None = None
     routes: dict[str, str] = Field(default_factory=dict)
@@ -1676,13 +1685,23 @@ class HistoryDashboardOut(BaseModel):
     you_are_dominant: bool
 
 
+class HistoryChastityDayEventOut(BaseModel):
+    kind: str
+    title: str
+    at: str = ""
+    detail: str = ""
+
+
 class HistoryChastityDayOut(BaseModel):
     date: str
     status: str
     locked_seconds: int
     sleep_hours: float | None = None
     sleep_locked: bool | None = None
+    sleep_night: str | None = None
+    sleep_source: str | None = None
     sex_dots: list[str] = []
+    events: list[HistoryChastityDayEventOut] = []
 
 
 class HistoryChastityDaysPartnerOut(BaseModel):
@@ -1692,6 +1711,9 @@ class HistoryChastityDaysPartnerOut(BaseModel):
     whole_days: int
     partial_days: int
     free_days: int
+    sleep_default: str = "locked"
+    sleep_manual_action: str = "unlocked"
+    sleep_default_established: bool = False
 
 
 class HistoryChastityDaysOut(BaseModel):
@@ -1865,6 +1887,32 @@ class ChastityLockupUpdate(BaseModel):
     tags: list[str] | None = None
     ended_kind: Literal["unlocked", "released_orgasm", "released_timer", "historical"] | None = None
     clear_ended_at: bool = False
+
+
+class ChastitySleepNightLogIn(BaseModel):
+    for_membership_id: str
+    night_date: str
+    status: Literal["unlocked", "locked"]
+
+
+class ChastitySleepDefaultPartnerOut(BaseModel):
+    membership_id: str
+    default: str
+    manual_action: str
+    window_days: int
+    nights_counted: int
+    unlocked_nights: int
+    locked_nights: int
+    established: bool
+    sleep_start: str
+    sleep_end: str
+    sleep_sample_count: int = 0
+    nights: list[dict] = []
+
+
+class ChastitySleepDefaultsOut(BaseModel):
+    assigned: int = 0
+    partners: list[ChastitySleepDefaultPartnerOut]
 
 
 class ChastityBreakCreate(BaseModel):
@@ -2069,6 +2117,7 @@ class AssistantSettingsOut(BaseModel):
     extra_instructions: str
     include_tracking: bool
     you_are_dominant: bool = True
+    can_manage_settings: bool = True
     dynamic_id: str | None = None
     ai_enabled: bool = True
     share_flags: AiShareFlags = Field(default_factory=AiShareFlags)

@@ -1,17 +1,21 @@
 from __future__ import annotations
 
-import google.generativeai as genai
 from fastapi import HTTPException, status
+from google import genai
+from google.genai import types
 
 
-def _safety_settings() -> list[dict[str, str]]:
+def _safety_settings() -> list[types.SafetySetting]:
     categories = [
         "HARM_CATEGORY_HARASSMENT",
         "HARM_CATEGORY_HATE_SPEECH",
         "HARM_CATEGORY_SEXUALLY_EXPLICIT",
         "HARM_CATEGORY_DANGEROUS_CONTENT",
     ]
-    return [{"category": category, "threshold": "BLOCK_NONE"} for category in categories]
+    return [
+        types.SafetySetting(category=category, threshold="BLOCK_NONE")
+        for category in categories
+    ]
 
 
 def generate_gemini_text(
@@ -21,15 +25,15 @@ def generate_gemini_text(
     system_instruction: str,
     user_prompt: str,
 ) -> str:
-    genai.configure(api_key=api_key)
-    gemini_model = genai.GenerativeModel(
-        model_name=model,
-        system_instruction=system_instruction,
-    )
+    client = genai.Client(api_key=api_key)
     try:
-        response = gemini_model.generate_content(
-            user_prompt,
-            safety_settings=_safety_settings(),
+        response = client.models.generate_content(
+            model=model,
+            contents=user_prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                safety_settings=_safety_settings(),
+            ),
         )
     except Exception as exc:
         message = str(exc)

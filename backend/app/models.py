@@ -351,6 +351,8 @@ class Dynamic(Base):
     assistant_extra_instructions: Mapped[str] = mapped_column(Text, default="")
     # JSON map of AI tool id → ai_services.id (per-tool provider routing)
     ai_tool_routes: Mapped[str] = mapped_column(Text, default="{}")
+    # After a partner joins, the keyholder may let the submissive manage app/AI settings
+    sub_can_manage_settings: Mapped[bool] = mapped_column(Boolean, default=False)
     # JSON: { enabled, rules: [{ tag, goal_id, requirement_type, add }] }
     auto_punish_rules: Mapped[str] = mapped_column(Text, default="")
     # JSON: keyholder training-regimen assistant session
@@ -1023,6 +1025,33 @@ class ClientEvent(Base):
     kind: Mapped[str] = mapped_column(String(32), default="")
     resource_id: Mapped[str] = mapped_column(String(36), default="")
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ChastitySleepNight(Base):
+    """Manual or auto sleep-lock state for one night ending on night_date."""
+
+    __tablename__ = "chastity_sleep_nights"
+    __table_args__ = (
+        UniqueConstraint(
+            "dynamic_id",
+            "membership_id",
+            "night_date",
+            name="uq_chastity_sleep_night",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    dynamic_id: Mapped[str] = mapped_column(ForeignKey("dynamics.id"), index=True)
+    membership_id: Mapped[str] = mapped_column(ForeignKey("memberships.id"), index=True)
+    night_date: Mapped[str] = mapped_column(String(10), index=True)
+    # unlocked | locked
+    status: Mapped[str] = mapped_column(String(16), default="locked")
+    # manual | auto | implicit
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    lockup_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    break_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class RelationshipCheckIn(Base):

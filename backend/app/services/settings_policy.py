@@ -76,7 +76,53 @@ def is_dominant(membership: Membership) -> bool:
     return membership.role == PartnerRole.dominant
 
 
-def require_dom_for_setting(membership: Membership, setting_key: str) -> None:
+def dynamic_member_count(db: Session, dynamic_id: str) -> int:
+    return db.query(Membership).filter(Membership.dynamic_id == dynamic_id).count()
+
+
+def is_dynamic_paired(db: Session, dynamic_id: str) -> bool:
+    return dynamic_member_count(db, dynamic_id) >= 2
+
+
+def can_manage_settings(
+    db: Session,
+    membership: Membership | None,
+    dynamic: Dynamic | None = None,
+) -> bool:
+    """True when this member may apply keyholder-controlled app/AI settings.
+
+    Unpaired members can finish setup. After a partner joins, the submissive
+    needs the keyholder toggle. Play authority (tasks, chastity timers, etc.)
+    stays on the stored role.
+    """
+    if membership is None:
+        return True
+    if is_dominant(membership):
+        return True
+    if not is_dynamic_paired(db, membership.dynamic_id):
+        return True
+    if dynamic is None:
+        dynamic = db.get(Dynamic, membership.dynamic_id)
+    return bool(getattr(dynamic, "sub_can_manage_settings", False))
+
+
+def require_can_manage_settings(
+    db: Session,
+    membership: Membership,
+    dynamic: Dynamic | None = None,
+    *,
+    detail: str = "Only the keyholder can change this setting. Send a request from Settings.",
+) -> None:
+    if not can_manage_settings(db, membership, dynamic):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+def require_dom_for_setting(
+    membership: Membership,
+    setting_key: str,
+    db: Session,
+    dynamic: Dynamic | None = None,
+) -> None:
     if setting_key.startswith("features."):
         feature_id = setting_key.split(".", 1)[1]
         if is_partner_enableable(feature_id):
@@ -87,7 +133,7 @@ def require_dom_for_setting(membership: Membership, setting_key: str) -> None:
         or f"{base}" in DOM_CONTROLLED_SETTING_KEYS
         or setting_key.startswith("features.")
     )
-    if controlled and not is_dominant(membership):
+    if controlled and not can_manage_settings(db, membership, dynamic):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the keyholder can change this setting. Send a request from Settings.",

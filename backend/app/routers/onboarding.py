@@ -96,7 +96,7 @@ def save_onboarding_features(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> OnboardingStatusOut:
-    from ..services.settings_policy import is_dominant
+    from ..services.settings_policy import can_manage_settings
 
     membership, dynamic = _primary_membership(db, user.id)
     if membership is None or dynamic is None:
@@ -109,7 +109,7 @@ def save_onboarding_features(
         pair = OPTIONAL_FEATURES.get(feature_id, {}).get("paired_with")
         if pair:
             selected.add(pair)
-    if not is_dominant(membership):
+    if not can_manage_settings(db, membership, dynamic):
         current = parse_enabled_features(dynamic.enabled_features)
         partner_ids = {
             fid for fid, meta in OPTIONAL_FEATURES.items() if meta.get("partner_enableable")

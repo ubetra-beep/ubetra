@@ -1880,6 +1880,10 @@ def _migrate_1_14(conn) -> None:
   }
   if "check_in_invite_posted_at" not in dynamic_columns:
     conn.execute(text("ALTER TABLE dynamics ADD COLUMN check_in_invite_posted_at DATETIME"))
+  if "sub_can_manage_settings" not in dynamic_columns:
+    conn.execute(
+      text("ALTER TABLE dynamics ADD COLUMN sub_can_manage_settings BOOLEAN DEFAULT 0")
+    )
 
   tables = {
     row[0]
@@ -1904,6 +1908,41 @@ def _migrate_1_14(conn) -> None:
       text(
         "CREATE INDEX IF NOT EXISTS ix_relationship_check_ins_dynamic_id "
         "ON relationship_check_ins (dynamic_id)"
+      )
+    )
+
+  tables = {
+    row[0]
+    for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()
+  }
+  if "chastity_sleep_nights" not in tables:
+    conn.execute(
+      text(
+        "CREATE TABLE chastity_sleep_nights ("
+        "id VARCHAR(36) PRIMARY KEY, "
+        "dynamic_id VARCHAR(36) NOT NULL REFERENCES dynamics(id), "
+        "membership_id VARCHAR(36) NOT NULL REFERENCES memberships(id), "
+        "night_date VARCHAR(10) NOT NULL, "
+        "status VARCHAR(16) DEFAULT 'locked', "
+        "source VARCHAR(16) DEFAULT 'manual', "
+        "lockup_id VARCHAR(36), "
+        "break_id VARCHAR(36), "
+        "created_at DATETIME, "
+        "updated_at DATETIME, "
+        "UNIQUE (dynamic_id, membership_id, night_date)"
+        ")"
+      )
+    )
+    conn.execute(
+      text(
+        "CREATE INDEX IF NOT EXISTS ix_chastity_sleep_nights_dynamic_id "
+        "ON chastity_sleep_nights (dynamic_id)"
+      )
+    )
+    conn.execute(
+      text(
+        "CREATE INDEX IF NOT EXISTS ix_chastity_sleep_nights_membership_id "
+        "ON chastity_sleep_nights (membership_id)"
       )
     )
 

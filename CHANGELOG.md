@@ -3,11 +3,35 @@
 All notable changes to UBETRA are documented here.
 Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be tagged when the maintainer declares it ready.
 
-## [1.19] — 2026-10-24
+## [1.20] — 2026-12-24
 
 ### Added
+- Sleep nights follow the recent majority: after weeks of sleep unlocks, unlogged nights get a sleep unlock automatically and locked sleep is the manual log. If locked sleep becomes the majority, the default flips back
+- Tracking hub calendar: tap a day or event dot to list that day’s lockups, unlocks, orgasms, play, and feelings
+- Days in chastity: opening a day also lists that day’s logged events
 - Switch mode on Playtime. The keyholder can offer a timed switch, a one-session switch, or a switch that lasts until a goal the sub drafts is met. A goal can also gift a switch: the sub drafts one goal or directs one scene, and the switch starts only after the keyholder approves it
 - Tasks, chastity, and the sub's existing goals keep running. Stored roles do not change
+- Marbles, folded Tracking, Orgasm Roulette, email-link sign-in, phone/watch offline logging, and the optional media plugin
+
+### Security
+- Capacitor Android/core/CLI 7.6.11 (CVE-2026-103922) and patched mobile lockfile transitives (`tar` 8.0.2, `cross-spawn` 7.1.1, `@xmldom/xmldom`, `semver`, `glob`, `minimatch`)
+- Replaced unmaintained `python-jose` with PyJWT 2.15.1 (HS256 tokens unchanged)
+- FastAPI 0.168.4 + Starlette 1.11.2, `python-multipart` 0.0.37, `pypdf` 7.4.2
+- Docker base image pinned to `python:3.12-slim-trixie` by digest
+- Migrated Gemini calls from EOL `google-generativeai` to `google-genai`
+- Pinned CDN scripts (Mermaid 11.17.2, TensorFlow.js, nsfwjs) with SRI hashes
+- Added `requirements.lock` for reproducible Python installs
+
+### Changed
+- Service worker cache `ubetra-v243`
+
+## [1.19] — 2026-12-21
+
+### Added
+- Before a partner joins, the person setting up a dynamic can change app and AI settings (including Advanced AI routing and interview models) even if they signed up as submissive, and can switch Dominant / Submissive
+- After a partner joins, the keyholder can allow or restrict the submissive’s ability to manage those settings
+
+### Changed
 - Service worker cache `ubetra-v165`
 
 ## [1.18] — 2026-10-20

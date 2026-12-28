@@ -5,7 +5,7 @@ if (-not (Test-Path ".venv")) {
   Write-Host "Creating virtual environment..."
   python -m venv .venv
   & .\.venv\Scripts\Activate.ps1
-  pip install -r requirements.txt
+  pip install -r requirements.lock
 } else {
   & .\.venv\Scripts\Activate.ps1
 }
