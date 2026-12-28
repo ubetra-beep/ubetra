@@ -9,15 +9,24 @@
     "add:android": "npx cap add android"
   },
   "dependencies": {
-    "@capacitor/android": "^7.4.2",
-    "@capacitor/app": "^7.0.1",
-    "@capacitor/core": "^7.4.2",
-    "@capacitor/push-notifications": "^7.0.1",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/push-notifications": "^7.0.7",
     "@ubetra/app-updater": "file:plugins/ubetra-app-updater",
     "@ubetra/edge-guard": "file:plugins/ubetra-edge-guard",
     "@ubetra/health-connect": "file:plugins/ubetra-health-connect"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.4.2"
+    "@capacitor/cli": "^7.6.11"
+  },
+  "overrides": {
+    "@xmldom/xmldom": "0.9.12",
+    "brace-expansion": "5.1.6",
+    "cross-spawn": "7.1.1",
+    "glob": "14.0.9",
+    "minimatch": "11.0.22",
+    "semver": "7.8.6",
+    "tar": "8.0.2"
   }
 }

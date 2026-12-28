@@ -297,7 +297,9 @@ def test_http_flow() -> None:
     assert day.get("sleep_night") == "locked", day
     print("calendar report reflects locked night")
 
-    occurred = datetime(last_complete.year, last_complete.month, last_complete.day, 15, 0)
+    occurred = datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0) - timedelta(minutes=5)
+    if occurred.date() != last_complete:
+        occurred = datetime(last_complete.year, last_complete.month, last_complete.day, 12, 0)
     req(
         "POST",
         f"/dynamics/{dyn_id}/tracking",
