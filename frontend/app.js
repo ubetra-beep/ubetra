@@ -1,9 +1,12 @@
 const API = "/api";
 const TOKEN_KEY = "ubetra_token";
 /** Keep in sync with frontend/sw.js CACHE when shipping UI. */
-const CLIENT_SW_CACHE = "ubetra-v182";
+const CLIENT_SW_CACHE = "ubetra-v242";
 const THEME_KEY = "ubetra_theme";
+const THEME_EXPLICIT_KEY = "ubetra_theme_explicit";
 const THEME_OPTIONS = [
+  { id: "system", label: "System", themeColor: "#1a1a1a", swatchA: "#f6f3ee", swatchB: "#1a1a1a", followsDevice: true },
+  { id: "light", label: "Light", themeColor: "#f6f3ee", swatchA: "#6d28d9", swatchB: "#ddd6fe" },
   { id: "midnight", label: "Midnight", themeColor: "#1a1a1a", swatchA: "#c084fc", swatchB: "#a855f7" },
   { id: "ember", label: "Ember", themeColor: "#1c1410", swatchA: "#f0a060", swatchB: "#e07830" },
   { id: "forest", label: "Forest", themeColor: "#121a16", swatchA: "#5dba8a", swatchB: "#3d9a6a" },
@@ -29,20 +32,67 @@ const state = {
   activeDynamicId: null,
 };
 
-function applyTheme(themeId) {
-  const theme = THEME_OPTIONS.find((t) => t.id === themeId) || THEME_OPTIONS[0];
-  document.documentElement.dataset.theme = theme.id;
+function storedThemeChoice() {
   try {
-    localStorage.setItem(THEME_KEY, theme.id);
+    const saved = localStorage.getItem(THEME_KEY);
+    const explicit = localStorage.getItem(THEME_EXPLICIT_KEY) === "1";
+    const known = THEME_OPTIONS.some((theme) => theme.id === saved);
+    if (explicit && known) return saved;
+    // Older builds wrote Midnight on every visit, even when nobody picked it.
+    if (known && saved !== "midnight") return saved;
   } catch {
     /* ignore */
   }
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme.themeColor);
-  return theme.id;
+  return "system";
 }
 
-applyTheme(localStorage.getItem(THEME_KEY) || "midnight");
+function systemConcreteTheme() {
+  try {
+    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) return "light";
+  } catch {
+    /* ignore */
+  }
+  return "midnight";
+}
+
+function concreteThemeId(choice) {
+  if (!choice || choice === "system") return systemConcreteTheme();
+  return THEME_OPTIONS.some((theme) => theme.id === choice && !theme.followsDevice) ? choice : systemConcreteTheme();
+}
+
+let systemThemeListenerBound = false;
+function bindSystemThemeListener() {
+  if (systemThemeListenerBound || !window.matchMedia) return;
+  systemThemeListenerBound = true;
+  const media = window.matchMedia("(prefers-color-scheme: light)");
+  const onChange = () => {
+    if (storedThemeChoice() === "system") applyTheme("system", { persist: false });
+  };
+  if (media.addEventListener) media.addEventListener("change", onChange);
+  else if (media.addListener) media.addListener(onChange);
+}
+
+function applyTheme(themeId, { persist = true } = {}) {
+  const choice = THEME_OPTIONS.some((theme) => theme.id === themeId) ? themeId : "system";
+  const concreteId = concreteThemeId(choice);
+  const theme = THEME_OPTIONS.find((item) => item.id === concreteId) || THEME_OPTIONS.find((item) => item.id === "midnight");
+  document.documentElement.dataset.theme = concreteId;
+  document.documentElement.dataset.themeChoice = choice;
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_KEY, choice);
+      localStorage.setItem(THEME_EXPLICIT_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && theme) meta.setAttribute("content", theme.themeColor);
+  return choice;
+}
+
+applyTheme(storedThemeChoice(), { persist: false });
+bindSystemThemeListener();
 
 function getIconStyle() {
   try {
@@ -182,14 +232,14 @@ const TRACKING_FACETS = [
     id: "sleep_tracking",
     icon: "😴",
     title: "Sleep tracking",
-    subtitle: "Manual log + Health Connect on Android",
+    subtitle: "Nights from Health Connect",
     route: "sleep",
   },
   {
     id: "cycle_tracking",
     icon: "🌸",
     title: "Cycle tracking",
-    subtitle: "Period log for you and your partner",
+    subtitle: "Period from Health Connect",
     route: "cycle",
   },
   {
@@ -215,11 +265,11 @@ const PLAYTIME_FACETS = [
     alsoEnabledBy: ["acts"],
   },
   {
-    id: "instructor",
+    id: "marbles",
     icon: "▶",
-    title: "Instructor",
-    subtitle: "Stroke-to-the-beat using your redgifs playlists",
-    route: "instructor",
+    title: "Marbles",
+    subtitle: "Pull a marble, then play. Setup holds the session options.",
+    route: "assistant/games/roulette",
     core: true,
   },
 ];
@@ -2421,6 +2471,27 @@ function isSleepUnlockRecord(brk) {
   return blob.includes("sleep");
 }
 
+function sleepUnlockNightKey(iso) {
+  const parsed = parseServerDate(iso);
+  if (!parsed || Number.isNaN(parsed.getTime())) return "";
+  const parts = zonedDateParts(parsed);
+  let stamp = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+  if (Number(parts.hour) < 12) stamp -= 86400000;
+  const shown = new Date(stamp);
+  if (Number.isNaN(shown.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${shown.getUTCFullYear()}-${pad(shown.getUTCMonth() + 1)}-${pad(shown.getUTCDate())}`;
+}
+
+function sleepUnlockForNight(lockup, dateStr) {
+  const matches = (lockup?.breaks || []).filter((brk) => (
+    isSleepUnlockRecord(brk) && sleepUnlockNightKey(brk.started_at) === dateStr
+  ));
+  if (!matches.length) return null;
+  matches.sort((a, b) => (parseServerDate(a.started_at)?.getTime() || 0) - (parseServerDate(b.started_at)?.getTime() || 0));
+  return matches[0];
+}
+
 function isSleepPreset(preset) {
   return String(preset?.break_type || "").includes("sleep") || String(preset?.name || "").toLowerCase().includes("sleep");
 }
@@ -3621,7 +3692,7 @@ function healthConnectHint(kind) {
     { className: "muted" },
     native
       ? nativeCopy
-      : "Health Connect only works in the UBETRA Android app, not in the browser. Install the APK from Settings, then open Sleep or Cycle there. Until then, log nights and cycle days here by hand."
+      : "Health Connect only works in the UBETRA Android app, not in the browser. Install the APK from Settings, then open Sleep or Cycle there."
   );
 }
 
@@ -3652,23 +3723,39 @@ async function syncHealthConnect(kind, dynamicId, options = {}) {
   }
   const since = options.since || "";
   const days = Math.max(30, Number(options.days) || (kind === "cycle" ? 90 : 30));
+  if (kind === "sleep") {
+    const fullKey = `ubetra-hc-sleep-full-${dynamicId}`;
+    const firstFull = !localStorage.getItem(fullKey);
+    const sleepDays = firstFull ? 4000 : days;
+    const sleepSince = firstFull ? "" : since;
+    const raw = await plugin.exportSleep({ days: sleepDays, since: sleepSince });
+    const out = await api(`/dynamics/${dynamicId}/sleep/healthconnect/import`, {
+      method: "POST",
+      body: JSON.stringify({ sessions: raw?.sessions || [] }),
+    });
+    if (raw && raw.history === false && sleepDays > 30) out.history_limited = true;
+    out.since = sleepSince || raw?.since || "";
+    if (firstFull) {
+      try { localStorage.setItem(fullKey, "1"); } catch { /* ignore */ }
+    }
+    return out;
+  }
   if (kind === "cycle") {
-    const raw = await plugin.exportCycle({ days, since });
-    return api(`/dynamics/${dynamicId}/cycle/healthconnect/import`, {
+    const fullKey = `ubetra-hc-cycle-full-${dynamicId}`;
+    const firstFull = !localStorage.getItem(fullKey);
+    const cycleDays = firstFull ? 4000 : days;
+    const cycleSince = firstFull ? "" : since;
+    const raw = await plugin.exportCycle({ days: cycleDays, since: cycleSince });
+    const imported = await api(`/dynamics/${dynamicId}/cycle/healthconnect/import`, {
       method: "POST",
       body: JSON.stringify({ days: raw?.days || [] }),
     });
+    if (firstFull) {
+      try { localStorage.setItem(fullKey, "1"); } catch { /* ignore */ }
+    }
+    return imported;
   }
-  const raw = await plugin.exportSleep({ days, since });
-  const out = await api(`/dynamics/${dynamicId}/sleep/healthconnect/import`, {
-    method: "POST",
-    body: JSON.stringify({ sessions: raw?.sessions || [] }),
-  });
-  if (raw && raw.history === false && days > 30) {
-    out.history_limited = true;
-  }
-  out.since = since || raw?.since || "";
-  return out;
+  throw new Error("Unknown Health Connect import.");
 }
 
 async function getInstalledApkInfo() {
@@ -5295,7 +5382,11 @@ function renderSwitchPanel(dynamicId, data, { compact = false } = {}) {
   const sw = data?.switch;
   if (!sw && !data?.can_offer) return null;
   if (compact && !sw) return null;
-  const card = el("div", { className: "card stack", id: "switch-panel" });
+  const card = el("details", { className: "card stack switch-panel", id: "switch-panel" });
+  const subName = voiceFromPartner(
+    (state.currentDynamic?.partners || []).find((p) => p.role === "submissive"),
+    "the sub",
+  ).name;
   const error = el("p", { className: "error hidden" });
   const refresh = () => {
     if (compact) {
@@ -5318,8 +5409,8 @@ function renderSwitchPanel(dynamicId, data, { compact = false } = {}) {
       error.classList.remove("hidden");
     }
   }
-  card.appendChild(el("h2", {}, "Switch"));
-  card.appendChild(el("p", { className: "muted" }, "Your tasks, chastity, and goals stay as they are. A switch does not change who the keyholder is."));
+  card.appendChild(el("summary", {}, "Switch"));
+  card.appendChild(el("p", { className: "muted" }, "Want to get dominated or maybe just spanked for a change?"));
   if (data?.headline) card.appendChild(el("p", {}, data.headline));
   if (sw?.note) card.appendChild(el("p", { className: "muted" }, sw.note));
   if (compact && sw) {
@@ -5331,26 +5422,11 @@ function renderSwitchPanel(dynamicId, data, { compact = false } = {}) {
     return card;
   }
   if (data?.can_offer) {
-    const kind = el("select");
-    [
-      ["timed", "For a length of time"],
-      ["session", "For one play session"],
-      ["until_goal", "Until a goal the sub writes is met"],
-    ].forEach(([value, label]) => kind.appendChild(el("option", { value }, label)));
-    const hours = el("input", { type: "number", min: "1", max: "720", value: "24" });
-    const hoursLabel = el("label", {}, ["Hours", hours]);
-    kind.addEventListener("change", () => {
-      hoursLabel.classList.toggle("hidden", kind.value !== "timed");
-    });
-    card.appendChild(el("label", {}, ["Offer", kind]));
-    card.appendChild(hoursLabel);
+    card.appendChild(el("p", {}, `Until a goal is met that ${subName} comes up with.`));
     card.appendChild(el("button", {
       type: "button",
       className: "primary-btn",
-      onClick: () => post("/offer", {
-        kind: kind.value,
-        hours: kind.value === "timed" ? Number(hours.value) : null,
-      }),
+      onClick: () => post("/offer", { kind: "until_goal" }),
     }, "Offer switch"));
   }
   if (data?.can_draft_goal) {
@@ -6730,9 +6806,17 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
     });
     const clipNote = el("p", { className: "muted" });
     const err = el("p", { className: "error hidden" });
+    const addSleepBtn = el("button", { type: "button", className: "primary-btn" }, "Add sleep unlock");
+    const customSleepBtn = el("button", { type: "button", className: "ghost-btn" }, "Add custom unlock");
 
     function chosenLockup() {
-      return covering.find((lockup) => lockup.id === lockupSelect.value) || null;
+      const picked = covering.find((lockup) => lockup.id === lockupSelect.value) || covering[0] || null;
+      if (!picked) return null;
+      return (lockups || []).find((lockup) => lockup.id === picked.id) || picked;
+    }
+
+    function existingSleepUnlock() {
+      return sleepUnlockForNight(chosenLockup(), day.date);
     }
 
     function applySleepWindow() {
@@ -6770,20 +6854,47 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
         return;
       }
       err.classList.add("hidden");
+      const existing = existingSleepUnlock();
+      const payload = {
+        break_type: sleep.break_type || "authorized_sleep",
+        break_reason: sleep.name || "Sleep",
+        started_at: clipped.started_at,
+        ended_at: clipped.ended_at,
+        note: sleep.name || "Sleep",
+        tags: [sleep.name || "Sleep"],
+      };
+      if (existing) {
+        await api(`/dynamics/${dynamicId}/chastity/${chosen.id}/break/${existing.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        backdrop.remove();
+        onChanged?.();
+        showToast("Sleep unlock updated.");
+        return;
+      }
       await api(`/dynamics/${dynamicId}/chastity/${chosen.id}/breaks/historical`, {
         method: "POST",
-        body: JSON.stringify({
-          break_type: sleep.break_type || "authorized_sleep",
-          break_reason: sleep.name || "Sleep",
-          started_at: clipped.started_at,
-          ended_at: clipped.ended_at,
-          note: sleep.name || "Sleep",
-          tags: [sleep.name || "Sleep"],
-        }),
+        body: JSON.stringify(payload),
       });
       backdrop.remove();
       onChanged?.();
       showToast(clipped.clipped ? "Sleep unlock added, trimmed to this lockup." : "Sleep unlock added.");
+    }
+
+    function refreshSleepEditor() {
+      const existing = existingSleepUnlock();
+      if (existing) {
+        startInput.value = existing.started_at ? toLocalDatetimeValue(existing.started_at) : "";
+        endInput.value = existing.ended_at ? toLocalDatetimeValue(existing.ended_at) : "";
+        clipNote.textContent = `Editing the sleep unlock already logged: ${formatLocalDateTime(existing.started_at)} – ${existing.ended_at ? formatLocalDateTime(existing.ended_at) : "open"}.`;
+        addSleepBtn.textContent = "Save sleep unlock";
+        customSleepBtn.textContent = "Save these times";
+        return;
+      }
+      addSleepBtn.textContent = "Add sleep unlock";
+      customSleepBtn.textContent = "Add custom unlock";
+      applySleepWindow();
     }
 
     const lockedNodes = covering.length ? [
@@ -6793,39 +6904,38 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
         ? el("p", { className: "muted" }, sleepAverageSentence(sleepAverage))
         : null,
       clipNote,
-      el("button", {
-        type: "button",
-        className: "primary-btn",
-        onClick: async () => {
-          try {
-            const span = applySleepWindow();
-            if (!span) {
-              err.textContent = clipNote.textContent || "That sleep window is outside this lockup.";
-              err.classList.remove("hidden");
-              return;
-            }
-            await postBreak(span.started_at, span.ended_at);
-          } catch (ex) {
-            err.textContent = ex.message;
-            err.classList.remove("hidden");
-          }
-        },
-      }, "Add sleep unlock"),
+      addSleepBtn,
       el("label", { className: "stack" }, ["Custom start", startInput]),
       el("label", { className: "stack" }, ["Custom end", endInput]),
-      el("button", {
-        type: "button",
-        className: "ghost-btn",
-        onClick: async () => {
-          try {
-            await postBreak(datetimeLocalToIso(startInput.value), datetimeLocalToIso(endInput.value));
-          } catch (ex) {
-            err.textContent = ex.message;
-            err.classList.remove("hidden");
-          }
-        },
-      }, "Add custom unlock"),
+      customSleepBtn,
     ] : [];
+    addSleepBtn.addEventListener("click", async () => {
+      try {
+        if (existingSleepUnlock()) {
+          await postBreak(datetimeLocalToIso(startInput.value), datetimeLocalToIso(endInput.value));
+          return;
+        }
+        const span = applySleepWindow();
+        if (!span) {
+          err.textContent = clipNote.textContent || "That sleep window is outside this lockup.";
+          err.classList.remove("hidden");
+          return;
+        }
+        await postBreak(span.started_at, span.ended_at);
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.classList.remove("hidden");
+      }
+    });
+    customSleepBtn.addEventListener("click", async () => {
+      try {
+        await postBreak(datetimeLocalToIso(startInput.value), datetimeLocalToIso(endInput.value));
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.classList.remove("hidden");
+      }
+    });
+    lockupSelect.addEventListener("change", () => refreshSleepEditor());
 
     const freeNodes = [];
     if (!covering.length && memberId) {
@@ -6896,7 +7006,7 @@ async function openChastityDaySheet(dynamicId, day, { membershipId = "", onChang
       refreshNextOrgasm().catch(() => {});
     }
 
-    applySleepWindow();
+    refreshSleepEditor();
     card.replaceChildren(...[
       el("h3", {}, day.date || "Day"),
       el("p", {}, chastityDayStatusLine(day.status)),
@@ -6954,7 +7064,7 @@ function renderChastityDayCell(day, { dynamicId = "", membershipId = "", onChang
   return host;
 }
 
-function renderChastityCalendar(days, { dynamicId = "", membershipId = "", onChanged, chooser = false, quiet = false } = {}) {
+function renderChastityCalendar(days, { dynamicId = "", membershipId = "", onChanged, chooser = false, quiet = false, omitRuinLegend = false } = {}) {
   const byMonth = {};
   days.forEach((d) => {
     const key = d.date.slice(0, 7);
@@ -6975,10 +7085,18 @@ function renderChastityCalendar(days, { dynamicId = "", membershipId = "", onCha
   });
   if (!quiet) {
     wrap.appendChild(el("p", { className: "muted" }, "Bright = full calendar day locked (breaks ≤20m) · Outlined = partial (2h+) · Dim = free · Whole days = rolling 24h streaks"));
-    wrap.appendChild(el("p", { className: "muted" }, "Sleep ring = night ending that morning. Solid = slept locked · Dotted = slept unlocked. Red < 6.6h · Yellow 6.6–7.2h · Green > 7.2h"));
-    wrap.appendChild(el("p", { className: "muted" }, "Dots: red = denied / milking / partial-milking · blue = ruined orgasm · green = full orgasm"));
+    wrap.appendChild(el("p", { className: "muted" }, "Sleep ring = the night of that date. Solid = slept locked · Dotted = slept unlocked. Red < 6.6h · Yellow 6.6–7.2h · Green > 7.2h"));
+    const dotLine = omitRuinLegend
+      ? "Dots mark denial and full orgasm."
+      : "Dots mark denial, ruined orgasm, and full orgasm.";
+    wrap.appendChild(el("p", { className: "muted" }, dotLine));
   }
   return wrap;
+}
+
+/** Dominant charts drop ruin series only when no ruined orgasm has ever been recorded. */
+function hideRuinSeriesForViewer(youAreDominant, hasRuinedAllTime) {
+  return youAreDominant === true && hasRuinedAllTime === false;
 }
 
 function renderStatsTable(rows) {
@@ -7005,7 +7123,7 @@ function renderCompareBars(items, { unit = "" } = {}) {
       el("span", { className: "compare-label" }, item.label),
       el("div", { className: "compare-bar-wrap" }, [
         el("div", {
-          className: `compare-bar ${item.tone || (idx % 2 === 0 ? "org" : "alt")}`,
+          className: `compare-bar p${idx % 4}${item.tone === "warn" ? " kind-ruin" : ""}`,
           style: `width:${Math.max(width, value > 0 ? 4 : 0)}%`,
         }),
       ]),
@@ -7091,7 +7209,7 @@ function renderRuinFullSplit(items) {
       bar,
     ]));
   });
-  wrap.appendChild(el("p", { className: "muted" }, "Green is full. Striped blue is ruined. The bar is that person's own mix, not a score against their partner."));
+    wrap.appendChild(el("p", { className: "muted" }, "Solid is full. Striped is ruined. The bar is that person's own mix, not a score against their partner."));
   return wrap;
 }
 
@@ -7329,6 +7447,7 @@ function renderHistoryReport(dynamicId, reportId) {
         const partnerNames = data.partners.map((p) => p.name);
         const buckets = data.weekly_buckets || [];
         const spanLabel = data.span_label || "this period";
+        const showRuins = !hideRuinSeriesForViewer(data.you_are_dominant, data.has_ruined_orgasms);
         const nodes = [
           buildWeeklyPeriodPicker(periodMode, fullSpanLabel || spanLabel, (next) => {
             periodMode = next;
@@ -7348,17 +7467,21 @@ function renderHistoryReport(dynamicId, reportId) {
             label: p.name,
             value: p.full_orgasm_count ?? p.orgasm_count,
           }))),
-          el("p", { className: "muted" }, "Partner beside partner. Ruined orgasms are not in these bars."),
-        ]);
+          showRuins
+            ? el("p", { className: "muted" }, "Partner beside partner. Ruined orgasms are not in these bars.")
+            : null,
+        ].filter(Boolean));
         nodes.push(compare);
-        nodes.push(el("div", { className: "card stack" }, [
-          el("h2", {}, "Ruined to full"),
-          renderRuinFullSplit(data.partners.map((p) => ({
-            label: p.name,
-            full: p.full_orgasm_count ?? 0,
-            ruined: p.ruined_orgasm_count ?? 0,
-          }))),
-        ]));
+        if (showRuins) {
+          nodes.push(el("div", { className: "card stack" }, [
+            el("h2", {}, "Ruined to full"),
+            renderRuinFullSplit(data.partners.map((p) => ({
+              label: p.name,
+              full: p.full_orgasm_count ?? 0,
+              ruined: p.ruined_orgasm_count ?? 0,
+            }))),
+          ]));
+        }
 
         nodes.push(el("div", { className: "card stack" }, [
           el("h2", {}, `Averages over ${spanLabel}`),
@@ -7375,11 +7498,19 @@ function renderHistoryReport(dynamicId, reportId) {
             if (p.role === "submissive") {
               const fullSessions = Number(p.full_session_count) || 0;
               const ruinedSessions = Number(p.ruined_session_count) || 0;
-              tiles.push({
-                label: `${p.name} sessions`,
-                value: fullSessions || ruinedSessions ? `${fullSessions} : ${ruinedSessions}` : "—",
-                hint: "full : ruined",
-              });
+              if (showRuins) {
+                tiles.push({
+                  label: `${p.name} sessions`,
+                  value: fullSessions || ruinedSessions ? `${fullSessions} : ${ruinedSessions}` : "—",
+                  hint: "full : ruined",
+                });
+              } else if (fullSessions) {
+                tiles.push({
+                  label: `${p.name} sessions`,
+                  value: String(fullSessions),
+                  hint: "full sessions",
+                });
+              }
             }
             return tiles;
           })),
@@ -7425,6 +7556,7 @@ function renderHistoryReport(dynamicId, reportId) {
     const sinceQuery = sinceFirstLockup ? "&since=first" : "";
     api(`/dynamics/${id}/history/reports/chastity-days?year=${year}${sinceQuery}`)
       .then((data) => {
+        const omitRuinLegend = hideRuinSeriesForViewer(data.you_are_dominant, data.has_ruined_orgasms);
         const nodes = [
           buildChastityDaysSpanPicker(year, sinceFirstLockup, (next) => {
             year = next.year;
@@ -7461,6 +7593,7 @@ function renderHistoryReport(dynamicId, reportId) {
               dynamicId: id,
               membershipId: partner.membership_id,
               onChanged: () => paintChastityDays(),
+              omitRuinLegend,
             }));
           }
           nodes.push(card);
@@ -7482,25 +7615,27 @@ function renderHistoryReport(dynamicId, reportId) {
       .then(([data, prefs]) => {
         const metricOn = Object.fromEntries((prefs.metrics || []).map((m) => [m.id, m.enabled]));
         const show = (key, fallback = true) => (key in metricOn ? metricOn[key] : fallback);
+        const showRuins = !hideRuinSeriesForViewer(data.you_are_dominant, data.has_ruined_orgasms);
+        const showRuinSummary = showRuins || (data.partners || []).some((p) => Number(p.ruined_orgasms) > 0);
         const nodes = [
           buildYearPicker(year, (y) => { year = y; paintOrgasms(); }),
           el("p", { className: "muted" }, data.note),
           renderPartnerLegend(data.partners),
         ];
 
-        if (show("total_orgasms") || show("ruined_count") || show("play_days")) {
+        if (show("total_orgasms") || (show("ruined_count") && showRuinSummary) || show("play_days")) {
           const compareCard = el("div", { className: "card stack" }, [el("h2", {}, "Year totals")]);
           if (show("total_orgasms")) {
             compareCard.appendChild(el("h3", { className: "chart-subhead" }, "Orgasms"));
             compareCard.appendChild(renderCompareBars(data.partners.map((p) => ({ label: p.name, value: p.total_orgasms }))));
           }
-          if (show("ruined_count")) {
+          if (show("ruined_count") && showRuinSummary) {
             compareCard.appendChild(el("h3", { className: "chart-subhead" }, "Ruined / denial"));
-            compareCard.appendChild(renderCompareBars(data.partners.map((p) => ({ label: p.name, value: p.ruined_orgasms, tone: "warn" }))));
+            compareCard.appendChild(renderCompareBars(data.partners.map((p) => ({ label: p.name, value: p.ruined_orgasms }))));
           }
           if (show("play_days")) {
             compareCard.appendChild(el("h3", { className: "chart-subhead" }, "Play days"));
-            compareCard.appendChild(renderCompareBars(data.partners.map((p) => ({ label: p.name, value: p.play_days, tone: "alt" }))));
+            compareCard.appendChild(renderCompareBars(data.partners.map((p) => ({ label: p.name, value: p.play_days }))));
           }
           nodes.push(compareCard);
         }
@@ -7511,7 +7646,7 @@ function renderHistoryReport(dynamicId, reportId) {
             if (show("avg_rates")) {
               tiles.push({ label: `${p.name} / week`, value: p.avg_orgasms_per_week ?? "—", hint: "avg orgasms" });
               tiles.push({ label: `${p.name} / month`, value: p.avg_orgasms_per_month ?? "—", hint: "avg orgasms" });
-              tiles.push({ label: `${p.name} ruin / mo`, value: p.avg_ruined_per_month ?? "—", hint: "avg ruined" });
+              if (showRuinSummary) tiles.push({ label: `${p.name} ruin / mo`, value: p.avg_ruined_per_month ?? "—", hint: "avg ruined" });
             }
             if (show("avg_duration")) {
               tiles.push({
@@ -7565,14 +7700,16 @@ function renderHistoryReport(dynamicId, reportId) {
               partnerNames,
             }),
           ]));
-          nodes.push(el("div", { className: "card stack" }, [
-            el("h2", {}, "Monthly ruined tags"),
-            renderHistoryBarChart(monthBuckets, {
-              valueKey: "ruined_by_partner",
-              partnerIds,
-              partnerNames,
-            }),
-          ]));
+          if (showRuins) {
+            nodes.push(el("div", { className: "card stack" }, [
+              el("h2", {}, "Monthly ruined tags"),
+              renderHistoryBarChart(monthBuckets, {
+                valueKey: "ruined_by_partner",
+                partnerIds,
+                partnerNames,
+              }),
+            ]));
+          }
           nodes.push(el("div", { className: "card stack" }, [
             el("h2", {}, "Monthly play sessions"),
             renderHistoryBarChart(monthBuckets, {
@@ -7605,14 +7742,14 @@ function renderHistoryReport(dynamicId, reportId) {
           }
           if (show("full_orgasm_days")) rows.push(["Full orgasm days", p.full_orgasm_days]);
           if (show("play_days")) rows.push(["Play days (no O)", p.play_days]);
-          if (show("ruined_count")) rows.push(["Ruined / denial count", p.ruined_orgasms]);
+          if (show("ruined_count") && showRuinSummary) rows.push(["Ruined / denial count", p.ruined_orgasms]);
           if (show("avg_duration")) {
             rows.push(["Avg session duration", p.avg_duration_minutes != null ? `${p.avg_duration_minutes}m` : "—"]);
           }
           if (show("avg_rates")) {
             rows.push(["Avg orgasms / week", p.avg_orgasms_per_week]);
             rows.push(["Avg orgasms / month", p.avg_orgasms_per_month]);
-            rows.push(["Avg ruined / month", p.avg_ruined_per_month]);
+            if (showRuinSummary) rows.push(["Avg ruined / month", p.avg_ruined_per_month]);
             rows.push(["Avg play days / month", p.avg_play_days_per_month]);
           }
           if (show("avg_satisfaction")) rows.push(["Avg satisfaction", p.avg_satisfaction]);
@@ -9364,7 +9501,7 @@ function todaySleepPeopleCard(dynamicId, people) {
     : el("span", { className: "muted" }, "No nights yet");
   return el("button", {
     type: "button",
-    className: "today-card today-card-wide",
+    className: "today-card",
     onClick: () => navigate(`/dynamic/${dynamicId}/sleep`),
   }, [
     el("span", { className: "today-card-kicker" }, "Sleep"),
@@ -9391,11 +9528,11 @@ function latestSleepPeople(sessions, dynamic) {
 }
 
 function glanceSleepPeople(nights) {
-  return (nights || []).filter((night) => night && (night.duration_min != null || night.duration_label)).map((night) => ({
+  return (nights || []).filter(Boolean).map((night) => ({
     name: night.name || "Sleep",
     hours: night.duration_min == null ? null : Number(night.duration_min) / 60,
-    fallback: night.duration_label || "",
-    label: formatSleepNightTitle(night.end_at, night.start_at),
+    fallback: night.duration_label || "—",
+    label: night.end_at || night.start_at ? formatSleepNightTitle(night.end_at, night.start_at) : "",
   }));
 }
 
@@ -9454,21 +9591,54 @@ function todayCycleGlance(person) {
   return { value: value, hint: hint };
 }
 
-function todayCycleCard(dynamicId, cycle) {
-  const people = ((cycle && cycle.people) || []).slice().sort((a, b) => {
+function isFemaleCyclePerson(dynamic, person) {
+  const partners = (dynamic && dynamic.partners) || [];
+  const id = person && (person.membership_id || person.id);
+  const name = person && (person.display_name || person.name);
+  const match = partners.find((partner) => partner.id === id || partner.display_name === name);
+  const sex = String((match && match.biological_sex) || "").toLowerCase();
+  return sex === "female";
+}
+
+const CYCLE_PHASES = [
+  { id: "menstrual", icon: "🩸" },
+  { id: "follicular", icon: "🌱" },
+  { id: "ovulation", icon: "🌕" },
+  { id: "luteal", icon: "🌙" },
+];
+
+function cyclePhase(summary) {
+  const day = Number(summary && summary.cycle_day) || 0;
+  const typical = Number(summary && summary.typical_length) || 28;
+  const period = Number(summary && summary.period_length) || 5;
+  if (!summary) return "";
+  if (summary.on_period || (day > 0 && day <= period)) return "menstrual";
+  if (!day) return "";
+  const ovulation = Math.max(period + 2, typical - 14);
+  if (Math.abs(day - ovulation) <= 1) return "ovulation";
+  if (day < ovulation) return "follicular";
+  return "luteal";
+}
+
+function cyclePhaseIcons(summary) {
+  const now = cyclePhase(summary);
+  return el("span", { className: "cycle-phases", "aria-label": now ? `Probably ${now}` : "Cycle" }, CYCLE_PHASES.map((phase) => (
+    el("span", { className: `cycle-phase${phase.id === now ? " is-now" : ""}` }, phase.icon)
+  )));
+}
+
+function todayCycleCard(dynamicId, cycle, dynamic) {
+  const people = ((cycle && cycle.people) || []).filter((person) => isFemaleCyclePerson(dynamic, person)).slice().sort((a, b) => {
     if (a.is_you === b.is_you) return 0;
     return a.is_you ? -1 : 1;
   });
-  const first = people[0] ? todayCycleGlance(people[0]) : { value: "Cycle", hint: "Open the cycle page" };
-  const rest = people.slice(1).map((person) => todayCycleGlance(person).value);
+  if (!people.length) return null;
   return el("button", {
     type: "button",
     className: "today-card",
     onClick: () => navigate(`/dynamic/${dynamicId}/cycle`),
   }, [
-    el("span", { className: "today-card-kicker" }, "Cycle"),
-    el("strong", { className: "today-card-value today-card-value-sm" }, first.value),
-    el("span", { className: "muted" }, rest.length ? rest.join(" · ") : first.hint),
+    el("span", { className: "cycle-phase-rows" }, people.map((person) => cyclePhaseIcons((person && person.summary) || person))),
   ]);
 }
 
@@ -9518,6 +9688,22 @@ function todayActionButton(label, onClick, primary) {
   }, label);
 }
 
+async function maybeAutoImport(kind, dynamicId, options = {}) {
+  if (!isNativeApp() || !dynamicId) return 0;
+  const key = `ubetra-hc-${kind}-${dynamicId}`;
+  const firstFull = (kind === "cycle" && !localStorage.getItem(`ubetra-hc-cycle-full-${dynamicId}`))
+    || (kind === "sleep" && !localStorage.getItem(`ubetra-hc-sleep-full-${dynamicId}`));
+  const last = Number(sessionStorage.getItem(key) || 0);
+  if (!firstFull && Date.now() - last < 10 * 60 * 1000) return 0;
+  sessionStorage.setItem(key, String(Date.now()));
+  try {
+    const out = await syncHealthConnect(kind, dynamicId, options);
+    return Number(out && out.imported) || 0;
+  } catch (err) {
+    return { error: (err && err.message) || "Health Connect did not import." };
+  }
+}
+
 async function todaySyncBody(dynamicId, sleepOn, cycleOn) {
   const bits = [];
   try {
@@ -9558,25 +9744,36 @@ function periodFade(cycleDay, periodLength) {
   return 1;
 }
 
+function cycleMarkEl() {
+  let mark = document.getElementById("cycle-mark");
+  if (mark || !appBrandEl || !appBrandEl.parentElement) return mark;
+  mark = document.createElement("span");
+  mark.id = "cycle-mark";
+  mark.className = "cycle-mark hidden";
+  mark.innerHTML = '<span class="cycle-panties" aria-hidden="true">🩲</span><span class="cycle-lock" aria-hidden="true">🔒</span>';
+  appBrandEl.insertAdjacentElement("afterend", mark);
+  return mark;
+}
+
 function paintPeriodBrand(dynamic, cycle) {
   const brand = document.getElementById("app-brand");
-  if (!brand) return;
-  const dom = ((dynamic && dynamic.partners) || []).find((partner) => partner.role === "dominant");
-  const people = (cycle && (cycle.people || cycle)) || [];
-  const list = Array.isArray(people) ? people : [];
-  const person = list.find((row) => {
-    if (!dom) return !!row.on_period || !!(row.summary && row.summary.on_period);
-    return row.membership_id === dom.id || row.display_name === dom.display_name || row.name === dom.display_name;
-  });
-  const summary = (person && person.summary) || person || {};
-  if (!summary.on_period) {
+  const mark = cycleMarkEl();
+  if (brand) {
     brand.classList.remove("period-mark");
     brand.style.color = "";
-    return;
   }
-  const fade = periodFade(summary.cycle_day, summary.period_length);
-  brand.classList.add("period-mark");
-  brand.style.color = `rgba(214, 54, 78, ${(0.28 + 0.72 * fade).toFixed(3)})`;
+  if (!mark) return;
+  const people = (cycle && (cycle.people || cycle)) || [];
+  const list = Array.isArray(people) ? people : [];
+  const person = list.find((row) => !!(row.summary && row.summary.on_period) || !!row.on_period) || list[0];
+  const summary = (person && person.summary) || person || {};
+  const known = !!(summary.on_period || summary.predicted_next || summary.last_period_start || summary.cycle_day);
+  mark.classList.toggle("hidden", !known);
+  mark.classList.toggle("is-period", !!summary.on_period);
+  const who = (person && (person.display_name || person.name)) || "";
+  mark.title = summary.on_period
+    ? `${who ? who + " is " : ""}on their period`
+    : (summary.predicted_next ? `Next period around ${summary.predicted_next}` : "Cycle");
 }
 
 let periodBrandFetched = 0;
@@ -9666,6 +9863,7 @@ function paintToday(dynamicId, dynamic, enabled, pack) {
   stack.appendChild(actions);
 
   const cards = el("div", { className: "today-cards" });
+  const pair = el("div", { className: "today-pair" });
   if (pack.sleepOn) {
     const sleepCard = !pack.sleepOk
       ? todayCouldNot("Sleep")
@@ -9675,29 +9873,29 @@ function paintToday(dynamicId, dynamic, enabled, pack) {
           ? glanceSleepPeople(pack.sleepNights)
           : latestSleepPeople(pack.sleepSessions, dynamic)
       );
-    cards.appendChild(markOfflineBodyCard(sleepCard, "sleep"));
+    pair.appendChild(markOfflineBodyCard(sleepCard, "sleep"));
   }
   if (pack.cycleOn) {
-    const cycleCard = pack.cycleOk ? todayCycleCard(dynamicId, pack.cycle) : todayCouldNot("Cycle");
-    cards.appendChild(markOfflineBodyCard(cycleCard, "cycle"));
+    const cycleCard = pack.cycleOk ? todayCycleCard(dynamicId, pack.cycle, dynamic) : todayCouldNot("Cycle");
+    if (cycleCard) pair.appendChild(markOfflineBodyCard(cycleCard, "cycle"));
   }
+  if (pair.childNodes.length) cards.appendChild(pair);
   if (pack.orgasmOn) {
     cards.appendChild(pack.entriesOk
       ? todayOrgasmCard(dynamicId, pack.entries, dynamic, pack.roulette)
       : todayCouldNot("Orgasms"));
   }
   if (cards.childNodes.length) stack.appendChild(cards);
-  if (isNativeApp() && (pack.sleepOn || pack.cycleOn)) {
-    stack.appendChild(el("button", {
-      type: "button",
-      className: "ghost-btn",
-      onClick: () => {
-        todaySyncBody(dynamicId, pack.sleepOn, pack.cycleOn);
-      },
-    }, "Sync body data"));
-  }
-
   paintPeriodBrand(dynamic, pack.cycle);
+  if (isNativeApp() && (pack.sleepOn || pack.cycleOn)) {
+    const jobs = [];
+    if (pack.sleepOn) jobs.push(maybeAutoImport("sleep", dynamicId, {}));
+    if (pack.cycleOn) jobs.push(maybeAutoImport("cycle", dynamicId, {}));
+    Promise.all(jobs).then((results) => {
+      const imported = results.some((row) => typeof row === "number" && row > 0);
+      if (imported && todayStillCurrent(dynamicId)) renderToday(dynamicId);
+    }).catch(() => {});
+  }
 
   const more = el("details", { className: "hub-setup-details today-more" }, [
     el("summary", {}, "More tracking"),
@@ -10347,14 +10545,14 @@ function renderTaskGoals(dynamicId) {
         if (!game || !game.enabled) return;
         marbleHost.appendChild(el("div", { className: "card stack" }, [
           el("h2", {}, "Marble pulls"),
-          el("p", { className: "muted" }, "Orgasm Roulette is on. These events earn a pull or add an orgasm marble."),
+          el("p", { className: "muted" }, "Marbles is on. These events earn a pull or add an orgasm marble."),
           ...((game.grant_rules || []).map((rule) => el("p", {}, `${rouletteRuleLabel(rule)} ${rule.progress || 0} of ${rule.every || 1}.`))),
           !(game.grant_rules || []).length ? el("p", { className: "muted" }, "No pull rules yet.") : null,
           el("button", {
             type: "button",
             className: "ghost-btn",
             onClick: () => navigate(`/dynamic/${dynamicId}/assistant/games/roulette`),
-          }, "Edit on Orgasm Roulette"),
+          }, "Edit on Marbles"),
         ].filter(Boolean)));
       }).catch(() => {});
       if (confession) {
@@ -12771,11 +12969,7 @@ function renderCoreKnowledge(dynamicId) {
 }
 
 function renderInstructor(dynamicId) {
-  if (!window.UbetraInstructor?.renderHub) {
-    viewEl.replaceChildren(el("p", { className: "error" }, "Instructor failed to load. Reload the app."));
-    return;
-  }
-  window.UbetraInstructor.renderHub(dynamicId, viewEl);
+  navigate(`/dynamic/${dynamicId}/assistant/games/roulette`);
 }
 
 function renderAssistant(dynamicId) {
@@ -12803,18 +12997,6 @@ function renderAssistant(dynamicId) {
       const dynamic = state.currentDynamic;
       const you = dynamic?.partners?.find((p) => p.is_you);
       const enabledFeatures = dynamic?.enabled_features || [];
-
-      if (roulette && roulette.enabled) {
-        const marbleBtn = el("button", {
-          className: "choice-btn playtime-option",
-          type: "button",
-          onClick: () => navigate(`/dynamic/${dynamicId}/assistant/games/roulette`),
-        }, [
-          el("strong", {}, "Orgasm Roulette"),
-          el("span", { className: "muted" }, "Marble game"),
-        ]);
-        stack.insertBefore(marbleBtn, stack.children[1] || null);
-      }
 
       const playtimeList = el("div", { className: "facet-list" });
       const assistantChoice = assistantChatEntry(dynamicId, { variant: "choice" });
@@ -13249,14 +13431,14 @@ function renderPlaytimeGames(dynamicId) {
   clearGameClock();
   const stack = el("div", { className: "stack" }, [
     el("h1", {}, "Games"),
-    el("p", { className: "muted" }, "Orgasm Roulette and toy spin."),
+    el("p", { className: "muted" }, "Marbles and toy spin."),
   ]);
   stack.appendChild(el("button", {
     className: "choice-btn playtime-option",
     type: "button",
     onClick: () => navigate(`/dynamic/${dynamicId}/assistant/games/roulette`),
   }, [
-    el("strong", {}, "Orgasm Roulette"),
+    el("strong", {}, "Marbles"),
     el("span", { className: "muted" }, "Rules decide what earns a pull. Logged orgasms, ruins, and denials move the marbles."),
   ]));
   stack.appendChild(el("button", {
@@ -13283,60 +13465,424 @@ const ROULETTE_MARBLES = {
 };
 
 function renderRoulette(dynamicId) {
-  viewEl.replaceChildren(el("p", { className: "muted" }, "Loading Orgasm Roulette…"));
+  viewEl.replaceChildren(el("p", { className: "muted" }, "Loading Marbles…"));
   api(`/dynamics/${dynamicId}/play-games/roulette`)
     .then((game) => paintRoulette(dynamicId, game))
     .catch((err) => viewEl.replaceChildren(el("p", { className: "error" }, err.message)));
 }
 
+const marblesFolds = { instructor: false, bag: false };
+
 function renderRouletteSetup(dynamicId) {
-  viewEl.replaceChildren(el("p", { className: "muted" }, "Loading setup…"));
-  api(`/dynamics/${dynamicId}/play-games/roulette`)
-    .then((game) => paintRouletteSetup(dynamicId, game))
-    .catch((err) => viewEl.replaceChildren(el("p", { className: "error" }, err.message)));
+  marblesFolds.instructor = true;
+  renderRoulette(dynamicId);
 }
 
-function paintRouletteView(dynamicId, game) {
+const BELT_LOOK = {
+  R: { label: "Stroke · Ruin", stroke: true, color: "#a855f7" },
+  D: { label: "Denial", stroke: false, color: "#d64545" },
+  O: { label: "Stroke · Orgasm", stroke: true, color: "#f4f4f4" },
+};
+
+const UbetraBelt = {
+  dynamicId: "",
+  dom: false,
+  belt: { rev: 0, index: 0, hold: "", items: [] },
+  landed: new Set(),
+  rideTimer: null,
+  pollTimer: null,
+  stage: null,
+  async enqueue(dynamicId, marbles, isDom) {
+    this.dynamicId = dynamicId;
+    this.dom = !!isDom;
+    const items = (this.belt.items || []).slice();
+    (marbles || []).forEach((key) => {
+      const look = BELT_LOOK[key];
+      if (!look) return;
+      items.push({
+        id: Math.random().toString(36).slice(2, 10),
+        key,
+        label: look.label,
+        stroke: look.stroke,
+      });
+    });
+    this.belt = {
+      rev: (this.belt.rev || 0) + 1,
+      index: this.belt.index || 0,
+      hold: this.belt.hold || "",
+      items: items.slice(-8),
+    };
+    this.ensure();
+    this.render();
+    this.dropNew();
+    await this.push();
+    this.arm();
+    this.poll();
+  },
+  attach(dynamicId, isDom) {
+    this.dynamicId = dynamicId;
+    this.dom = !!isDom;
+    this.ensure();
+    this.poll();
+  },
+  sync(dynamicId, incoming, isDom) {
+    if (dynamicId) this.dynamicId = dynamicId;
+    if (typeof isDom === "boolean") this.dom = isDom;
+    if (!incoming || typeof incoming !== "object") return;
+    if ((incoming.rev || 0) < (this.belt.rev || 0)) return;
+    const prev = this.belt.hold;
+    this.belt = incoming;
+    this.ensure();
+    this.render();
+    if (this.dom && prev !== this.belt.hold) this.arm();
+  },
+  ensure() {
+    if (this.stage && this.stage.isConnected) return;
+    this.stage = el("div", { className: "belt-stage", hidden: "hidden" });
+    document.body.appendChild(this.stage);
+  },
+  current() {
+    return (this.belt.items || [])[this.belt.index || 0] || null;
+  },
+  async push(extra) {
+    if (!this.dynamicId) return;
+    const body = { belt: this.belt };
+    if (extra) Object.assign(body, extra);
+    try {
+      const live = await api(`/dynamics/${this.dynamicId}/instructor/live`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      if (live && live.belt) this.belt = live.belt;
+      this.render();
+    } catch (err) {
+      showToast(err.message || "Could not update the belt");
+    }
+  },
+  dropNew() {
+    const fresh = (this.belt.items || []).filter((item) => !this.landed.has(item.id));
+    fresh.forEach((item, i) => {
+      setTimeout(() => {
+        this.landed.add(item.id);
+        this.render();
+        if (i === 0) this.arm();
+      }, 280 + i * 220);
+    });
+  },
+  arm() {
+    clearTimeout(this.rideTimer);
+    if (!this.dom) return;
+    const item = this.current();
+    if (!item || !this.landed.has(item.id)) return;
+    const hold = this.belt.hold || "";
+    if (hold === "start" || hold === "fail" || hold === "end") return;
+    if (!item.stroke && hold !== "run") {
+      this.belt = { ...this.belt, hold: "start", rev: (this.belt.rev || 0) + 1 };
+      this.render();
+      this.push();
+      return;
+    }
+    this.rideTimer = setTimeout(() => this.advance(), 8000);
+  },
+  advance() {
+    if (!this.dom) return;
+    const next = (this.belt.index || 0) + 1;
+    this.belt = {
+      ...this.belt,
+      index: next,
+      hold: next >= (this.belt.items || []).length ? "" : "",
+      rev: (this.belt.rev || 0) + 1,
+    };
+    this.render();
+    this.push();
+    this.arm();
+  },
+  async act(hold, extra) {
+    this.belt = { ...this.belt, hold, rev: (this.belt.rev || 0) + 1 };
+    this.render();
+    await this.push(extra);
+    if (this.dom) this.arm();
+  },
+  jump(index) {
+    this.belt = { ...this.belt, index, hold: "", rev: (this.belt.rev || 0) + 1 };
+    this.render();
+    this.push();
+    this.arm();
+  },
+  poll() {
+    if (this.pollTimer || !this.dynamicId) return;
+    this.pollTimer = setInterval(async () => {
+      if (!this.stage || this.stage.hidden) return;
+      try {
+        const live = await api(`/dynamics/${this.dynamicId}/instructor/live`);
+        this.sync(this.dynamicId, live && live.belt, this.dom);
+      } catch { /* ignore */ }
+    }, 1000);
+  },
+  render() {
+    this.ensure();
+    const items = this.belt.items || [];
+    const index = this.belt.index || 0;
+    const active = items[index] || null;
+    const waiting = items.filter((item, i) => i > index && !this.landed.has(item.id));
+    const riding = items.filter((item, i) => i >= index && i < items.length && this.landed.has(item.id));
+    const hold = this.belt.hold || "";
+    if (!items.length || index >= items.length && hold !== "end") {
+      this.stage.hidden = true;
+      this.stage.replaceChildren();
+      return;
+    }
+    this.stage.hidden = false;
+    const moving = hold !== "start" && hold !== "fail" && hold !== "end" && !!riding.length;
+    const track = el("div", { className: `belt-track${moving ? " is-moving" : " is-paused"}` });
+    const riders = el("div", { className: "belt-riders" });
+    riding.forEach((item) => {
+      const look = BELT_LOOK[item.key] || { color: "#ddd" };
+      riders.appendChild(el("span", {
+        className: `belt-rider${item === active ? " is-now" : ""}`,
+        style: `background:${look.color}`,
+      }, item.label));
+    });
+    const stack = el("div", { className: "belt-stack" });
+    waiting.forEach((item) => {
+      const look = BELT_LOOK[item.key] || { color: "#ddd" };
+      stack.appendChild(el("span", {
+        className: `belt-chip${i === 0 ? " is-falling" : ""}`,
+        style: `background:${look.color}`,
+      }, item.label));
+    });
+    const controls = el("div", { className: "belt-controls" });
+    let note = "";
+    if (hold === "end") note = "No more. Lock up.";
+    else if (hold === "start" && this.dom) note = "Waiting for them to start.";
+    else if (hold === "fail" && !this.dom) note = "Tell the Domme you can't.";
+    if (!this.dom && hold === "start" && active) {
+      controls.appendChild(el("button", {
+        type: "button",
+        className: "primary-btn",
+        onClick: () => this.act("run"),
+      }, "Start"));
+    }
+    if (!this.dom && active && hold !== "end" && hold !== "fail") {
+      controls.appendChild(el("button", {
+        type: "button",
+        className: "solid-btn",
+        onClick: () => this.act("fail"),
+      }, "I can't"));
+    }
+    if (this.dom && hold === "fail") {
+      items.slice(index + 1).forEach((item, offset) => {
+        controls.appendChild(el("button", {
+          type: "button",
+          className: "solid-btn",
+          onClick: () => this.jump(index + 1 + offset),
+        }, item.label));
+      });
+      controls.appendChild(el("button", {
+        type: "button",
+        className: "primary-btn",
+        onClick: () => this.act("run"),
+      }, "Continue"));
+      controls.appendChild(el("button", {
+        type: "button",
+        className: "solid-btn",
+        onClick: () => this.act("end", { force_end: true }),
+      }, "End the game"));
+    }
+    this.stage.replaceChildren(
+      note ? el("p", { className: "belt-note" }, note) : el("span"),
+      stack,
+      riders,
+      track,
+      controls,
+    );
+  },
+};
+window.UbetraBelt = UbetraBelt;
+
+function paintRouletteView(dynamicId, game, pulledKey) {
   const { parts } = parseRoute();
-  if (parts[5] === "setup") paintRouletteSetup(dynamicId, game);
-  else paintRoulette(dynamicId, game);
+  if (parts[5] === "setup") marblesFolds.instructor = true;
+  paintRoulette(dynamicId, game, pulledKey);
 }
 
-function paintRoulette(dynamicId, game) {
-  const stack = el("div", { className: "stack" });
-  stack.appendChild(el("h1", {}, "Orgasm Roulette"));
-  if (!game.enabled) stack.appendChild(el("p", { className: "muted" }, "Game is off."));
-  stack.appendChild(rouletteAvailable(game));
-  stack.appendChild(rouletteTally(game));
-  const session = game.session || {};
-  const draws = session.draws || [];
-  if (draws.length) {
-    const last = draws[draws.length - 1];
-    const meta = ROULETTE_MARBLES[last.marble];
-    if (meta) stack.appendChild(el("h2", { className: "roulette-result" }, meta.name));
+function marbleCampaignBar(game) {
+  const day = Math.max(0, Number(game.campaign_day) || 0);
+  const left = Math.max(0, Number(game.days_until_reset) || 0);
+  const pct = Math.max(0, Math.min(100, (day / 90) * 100));
+  const soft = game.days_until_soft;
+  const update = soft == null
+    ? "The bag resets at day 90."
+    : `Next bag update in ${soft} day${soft === 1 ? "" : "s"} (day ${game.next_soft_day}).`;
+  return el("div", { className: "marble-campaign card" }, [
+    el("div", { className: "marble-campaign-label" }, `Day ${day} of 90 · ${left} day${left === 1 ? "" : "s"} left`),
+    el("div", { className: "marble-campaign-track" }, [
+      el("div", { className: "marble-campaign-fill", style: `width:${pct}%` }),
+    ]),
+    el("p", { className: "muted" }, update),
+  ]);
+}
+
+function pullOddsLine(odds, banked, all) {
+  const n = Number(banked) || 0;
+  if (!n) return "Nothing banked";
+  const bit = `O ${odds && odds.O || 0}%  R ${odds && odds.R || 0}%  D ${odds && odds.D || 0}%`;
+  return all ? `${n} banked · ${bit}` : bit;
+}
+
+function pullChoiceButton(label, oddsText, action, enabled) {
+  const button = el("button", {
+    type: "button",
+    className: "primary-btn pull-choice",
+    disabled: enabled ? null : "disabled",
+  }, [
+    el("span", {}, label),
+    el("span", { className: "pull-odds" }, oddsText),
+  ]);
+  if (!enabled) return button;
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    Promise.resolve(action())
+      .catch((err) => showToast(err.message))
+      .finally(() => {
+        button.disabled = false;
+      });
+  });
+  return button;
+}
+
+function holdMarbles(game) {
+  return (game.hold?.marbles || []).map(String).filter((m) => m === "O" || m === "D" || m === "R");
+}
+
+function askEarnedPull() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      root.remove();
+      resolve(value);
+    };
+    const yes = el("button", { type: "button", className: "primary-btn" }, "Yes");
+    const no = el("button", { type: "button", className: "ghost-btn" }, "No, cancel this");
+    yes.addEventListener("click", () => finish(true));
+    no.addEventListener("click", () => finish(false));
+    const root = el("div", { className: "video-incoming", role: "dialog", "aria-label": "Has this been earned?" }, [
+      el("div", { className: "card stack video-incoming-card" }, [
+        el("strong", {}, "Has this been earned?"),
+        el("p", { className: "muted" }, "There are no Pulls earned in task logs"),
+        el("div", { className: "row wrap" }, [yes, no]),
+      ]),
+    ]);
+    document.body.appendChild(root);
+  });
+}
+
+function paintRoulette(dynamicId, game, pulledKey) {
+  const stack = el("div", { className: "stack marbles-page" });
+  stack.appendChild(el("h1", {}, "Marbles"));
+  if (game.started_on || game.campaign_day != null) stack.appendChild(marbleCampaignBar(game));
+  if (!game.enabled) stack.appendChild(el("p", { className: "muted" }, "Marbles is off. Turn it on in Settings."));
+  const reveal = ROULETTE_MARBLES[pulledKey] ? pulledKey : "";
+  const domme = !!game.you_are_dominant;
+  const pulled = holdMarbles(game);
+  const lifted = reveal && game.magnet && Array.isArray(game.magnet.marbles) && game.magnet.marbles.length
+    ? game.magnet.marbles.filter((key) => ROULETTE_MARBLES[key])
+    : (reveal ? [reveal] : []);
+  stack.appendChild(rouletteAvailable(game, lifted, dynamicId));
+  if (domme && game.enabled) {
+    const waiting = Number(game.pending_count) || 0;
+    const odds = game.pull_odds || {};
+    const pull = async (single) => {
+      let earned = false;
+      if (!waiting && !game.can_draw) {
+        earned = await askEarnedPull();
+        if (!earned) return;
+      }
+      const params = new URLSearchParams();
+      if (earned) params.set("earned", "true");
+      if (single) params.set("single", "true");
+      const query = params.toString();
+      const next = await api(
+        `/dynamics/${dynamicId}/play-games/roulette/draw${query ? `?${query}` : ""}`,
+        { method: "POST" },
+      );
+      const fromMagnet = next.magnet && Array.isArray(next.magnet.marbles) ? next.magnet.marbles : [];
+      const draws = (next.session && next.session.draws) || [];
+      const lastDraw = draws.length ? draws[draws.length - 1].marble : "";
+      const magnet = fromMagnet.length ? fromMagnet : (lastDraw ? [lastDraw] : []);
+      paintRouletteView(dynamicId, next, magnet[magnet.length - 1] || "");
+    };
+    const pulls = el("div", { className: "row pull-row" });
+    const full = pulled.length >= 3;
+    const canPull = !full && (waiting > 0 || game.can_draw);
+    pulls.append(
+      pullChoiceButton("Pull all available", full ? "3 marbles is the max" : pullOddsLine(odds.all, waiting, true), () => pull(false), canPull),
+      pullChoiceButton("Pull Single", full ? "3 marbles is the max" : pullOddsLine(odds.single, waiting, false), () => pull(true), canPull),
+    );
+    stack.appendChild(pulls);
   }
-  if (game.enabled && game.pending_count) {
-    stack.appendChild(el("p", {}, `${game.pending_count} waiting`));
-  }
-  if (game.enabled && game.can_draw) {
-    stack.appendChild(rouletteTwoFinger(game.session?.bonus ? "Pull again" : "Pull", () =>
-      api(`/dynamics/${dynamicId}/play-games/roulette/draw`, { method: "POST" })
-        .then((next) => paintRouletteView(dynamicId, next))
-    ));
-  } else if (game.enabled && !game.can_end) {
-    stack.appendChild(el("p", { className: "muted" }, "No pull is open."));
-  }
-  if (game.enabled && game.can_end) {
-    stack.appendChild(rouletteTwoFinger("End session", () =>
+  if (domme && game.enabled && game.can_end) {
+    const endBtn = el("button", { type: "button", className: "solid-btn" }, "End session");
+    endBtn.addEventListener("click", () => {
       api(`/dynamics/${dynamicId}/play-games/roulette/end`, { method: "POST" })
         .then((next) => paintRouletteView(dynamicId, next))
-    ));
+        .catch((err) => showToast(err.message));
+    });
+    stack.appendChild(endBtn);
   }
-  stack.appendChild(el("button", {
-    className: "ghost-btn",
-    type: "button",
-    onClick: () => navigate(`/dynamic/${dynamicId}/assistant/games/roulette/setup`),
-  }, "Setup"));
+  const fold = (title, key, body) => {
+    const node = el("details", { className: "card stack marbles-setup" });
+    node.open = !!marblesFolds[key];
+    node.addEventListener("toggle", () => { marblesFolds[key] = node.open; });
+    node.append(el("summary", {}, title), body);
+    return node;
+  };
+  const instructorMount = el("div");
+  const folds = [fold("Instructor", "instructor", instructorMount)];
+  if (domme) {
+    folds.push(fold("Bag adjustment", "bag", el("div", { className: "stack" }, [
+      rouletteGrantEditor(dynamicId, game),
+      el("div", { className: "card stack" }, [
+        el("h2", {}, "Bag"),
+        rouletteCounts(dynamicId, game, "bag"),
+      ]),
+      rouletteReserveCard(dynamicId, game),
+    ])));
+  }
+  const startHost = el("div", { className: "stack marbles-actions" });
+  const pulledActions = el("div", { className: "row pull-row marbles-actions" });
+  if (domme && pulled.length && !game.hold?.playing) {
+    const putBack = el("button", { type: "button", className: "solid-btn" }, "Put marbles back");
+    putBack.addEventListener("click", () => {
+      putBack.disabled = true;
+      api(`/dynamics/${dynamicId}/play-games/roulette/hold`, {
+        method: "POST",
+        body: JSON.stringify({ action: "cancel" }),
+      })
+        .then((next) => paintRouletteView(dynamicId, next))
+        .catch((err) => {
+          putBack.disabled = false;
+          showToast(err.message || "Could not put the marbles back");
+        });
+    });
+    const logPulls = el("button", { type: "button", className: "solid-btn" }, "Log without playing");
+    logPulls.addEventListener("click", () => {
+      logPulls.disabled = true;
+      api(`/dynamics/${dynamicId}/play-games/roulette/hold`, {
+        method: "POST",
+        body: JSON.stringify({ action: "decline" }),
+      })
+        .then((next) => paintRouletteView(dynamicId, next))
+        .catch((err) => {
+          logPulls.disabled = false;
+          showToast(err.message || "Could not log the pulls");
+        });
+    });
+    pulledActions.append(putBack, logPulls);
+  }
+  stack.append(startHost, pulledActions, ...folds);
   stack.appendChild(el("button", {
     className: "ghost-btn",
     type: "button",
@@ -13344,6 +13890,9 @@ function paintRoulette(dynamicId, game) {
   }, "Back to Games"));
   viewEl.replaceChildren(stack);
   updateBottomNav();
+  if (window.UbetraInstructor?.renderHub) {
+    window.UbetraInstructor.renderHub(dynamicId, instructorMount, { embedded: true, startHost });
+  }
 }
 
 function paintRouletteSetup(dynamicId, game) {
@@ -13406,47 +13955,549 @@ function rouletteCounts(dynamicId, game, which, odds) {
   return wrap;
 }
 
-function rouletteSvg(tag, attrs) {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  Object.entries(attrs || {}).forEach(([key, value]) => node.setAttribute(key, value));
-  return node;
+function marbleHex(hex, amt) {
+  const n = parseInt(String(hex || "#888888").replace("#", ""), 16);
+  if (!Number.isFinite(n)) return hex;
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const toward = amt < 0 ? 0 : 255;
+  const p = Math.min(1, Math.abs(amt));
+  const ch = (c) => Math.round(c + (toward - c) * p);
+  return `rgb(${ch(r)},${ch(g)},${ch(b)})`;
 }
 
-function roulettePie(counts) {
+const marbleMotion = { x: 0, y: 1, shake: 0, saw: false, listening: false, asked: false };
+
+function onMarbleOrient(event) {
+  const beta = Number(event.beta);
+  const gamma = Number(event.gamma);
+  if (!Number.isFinite(beta) || !Number.isFinite(gamma)) return;
+  let gx = gamma / 32;
+  let gy = beta / 42;
+  const angle = (screen.orientation && screen.orientation.angle) || Number(window.orientation) || 0;
+  if (angle === 90 || angle === -270) {
+    const swap = gx;
+    gx = gy;
+    gy = -swap;
+  } else if (angle === -90 || angle === 270) {
+    const swap = gx;
+    gx = -gy;
+    gy = swap;
+  } else if (angle === 180) {
+    gx = -gx;
+    gy = -gy;
+  }
+  gx = Math.max(-1, Math.min(1, gx));
+  gy = Math.max(-1, Math.min(1, gy));
+  if (Math.hypot(gx, gy) < 0.12) {
+    marbleMotion.x = 0;
+    marbleMotion.y = 1;
+  } else {
+    marbleMotion.x = gx;
+    marbleMotion.y = gy;
+  }
+  marbleMotion.saw = true;
+}
+
+let marblePrevAx = null;
+let marblePrevAy = null;
+function onMarbleMotion(event) {
+  const lin = event.acceleration;
+  let mag = 0;
+  if (lin) mag = Math.hypot(Number(lin.x) || 0, Number(lin.y) || 0, Number(lin.z) || 0);
+  const g = event.accelerationIncludingGravity || {};
+  const ax = Number(g.x) || 0;
+  const ay = Number(g.y) || 0;
+  if (marblePrevAx != null) mag = Math.max(mag, Math.hypot(ax - marblePrevAx, ay - marblePrevAy));
+  marblePrevAx = ax;
+  marblePrevAy = ay;
+  if (mag > 7) marbleMotion.shake = Math.max(marbleMotion.shake, Math.min(24, mag));
+}
+
+function startMarbleMotion() {
+  if (marbleMotion.listening) return;
+  marbleMotion.listening = true;
+  window.addEventListener("deviceorientation", onMarbleOrient);
+  window.addEventListener("devicemotion", onMarbleMotion);
+}
+
+function enableMarbleMotion() {
+  startMarbleMotion();
+  const needsGesture = (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function")
+    || (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function");
+  if (!needsGesture || marbleMotion.asked) return;
+  marbleMotion.asked = true;
+  const ask = () => {
+    window.removeEventListener("pointerdown", ask, true);
+    const jobs = [];
+    if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+      jobs.push(DeviceMotionEvent.requestPermission());
+    }
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+      jobs.push(DeviceOrientationEvent.requestPermission());
+    }
+    Promise.all(jobs).then((states) => {
+      if (states.every((state) => state === "granted")) startMarbleMotion();
+    }).catch(() => {});
+  };
+  window.addEventListener("pointerdown", ask, true);
+}
+
+function marbleBagIncoming(dynamicId, bag) {
+  const storageKey = `ubetra-marble-bag:${dynamicId}`;
+  const next = {
+    R: Number(bag.R) || 0,
+    D: Number(bag.D) || 0,
+    O: Number(bag.O) || 0,
+  };
+  let prev = null;
+  try {
+    prev = JSON.parse(localStorage.getItem(storageKey) || "null");
+  } catch (err) {
+    prev = null;
+  }
+  const incoming = { R: 0, D: 0, O: 0 };
+  if (prev && typeof prev === "object") {
+    ["R", "D", "O"].forEach((key) => {
+      incoming[key] = Math.max(0, next[key] - (Number(prev[key]) || 0));
+    });
+  }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(next));
+  } catch (err) { /* ignore */ }
+  return incoming;
+}
+
+function startMarbleJar(canvas, opts) {
+  const counts = (opts && opts.bag) || {};
+  const incoming = (opts && opts.incoming) || {};
+  const stackOrder = Array.isArray(opts && opts.stack) ? opts.stack.filter((key) => ROULETTE_MARBLES[key]) : [];
+  const liftKeys = Array.isArray(opts && opts.lift) ? opts.lift.filter((key) => ROULETTE_MARBLES[key]) : [];
+  const magnetCount = Math.max(1, Math.min(3, liftKeys.length || Number(opts && opts.magnetCount) || 1));
+  const magnetXLive = 0.12 + Math.random() * 0.76;
+  const lives = Math.max(0, Number(opts && opts.lives) || 0);
   const keys = ["R", "D", "O"];
-  const total = keys.reduce((sum, key) => sum + (Number(counts[key]) || 0), 0);
-  const svg = rouletteSvg("svg", { viewBox: "0 0 100 100", class: "roulette-pie" });
-  if (!total) {
-    svg.appendChild(rouletteSvg("circle", { cx: "50", cy: "50", r: "40", fill: "rgba(255,255,255,0.12)" }));
-    return svg;
+  const total = stackOrder.length || keys.reduce((sum, key) => sum + (Number(counts[key]) || 0), 0);
+  const marbles = [];
+  let raf = 0;
+  let last = 0;
+  let running = true;
+  let width = 0;
+  let height = 0;
+  let ctx = null;
+  let settledFor = 0;
+  let jarAge = 0;
+  let magnetVisible = false;
+  let magnetPower = 0;
+  let grabbed = false;
+  const pad = 18;
+  const arrive = {
+    R: Math.max(0, Number(incoming.R) || 0),
+    D: Math.max(0, Number(incoming.D) || 0),
+    O: Math.max(0, Number(incoming.O) || 0),
+  };
+
+  function stop() {
+    running = false;
+    if (raf) cancelAnimationFrame(raf);
   }
-  const only = keys.filter((key) => Number(counts[key]) > 0);
-  if (only.length === 1) {
-    svg.appendChild(rouletteSvg("circle", {
-      cx: "50",
-      cy: "50",
-      r: "40",
-      fill: ROULETTE_MARBLES[only[0]].color,
-    }));
-    return svg;
+
+  function layout() {
+    const cssW = canvas.clientWidth || 320;
+    const cssH = canvas.clientHeight || 300;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    width = cssW;
+    height = cssH;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  let angle = -Math.PI / 2;
-  keys.forEach((key) => {
-    const value = Number(counts[key]) || 0;
-    if (!value) return;
-    const slice = (value / total) * Math.PI * 2;
-    const x1 = 50 + 40 * Math.cos(angle);
-    const y1 = 50 + 40 * Math.sin(angle);
-    angle += slice;
-    const x2 = 50 + 40 * Math.cos(angle);
-    const y2 = 50 + 40 * Math.sin(angle);
-    const large = slice > Math.PI ? 1 : 0;
-    svg.appendChild(rouletteSvg("path", {
-      d: `M 50 50 L ${x1} ${y1} A 40 40 0 ${large} 1 ${x2} ${y2} Z`,
-      fill: ROULETTE_MARBLES[key].color,
-    }));
-  });
-  return svg;
+
+  function seed() {
+    marbles.length = 0;
+    const order = stackOrder.length ? stackOrder.slice() : [];
+    if (!order.length) {
+      keys.forEach((key) => {
+        const count = Math.max(0, (Number(counts[key]) || 0) - arrive[key]);
+        for (let i = 0; i < count; i += 1) order.push(key);
+      });
+    }
+    const shown = order.length + liftKeys.length;
+    if (!shown) return;
+    const innerW = Math.max(40, width - pad * 2);
+    const innerH = Math.max(40, height - pad * 2);
+    const radius = Math.max(9, Math.min(22, Math.sqrt((innerW * innerH * 0.46) / (shown * Math.PI)) * 0.9));
+    const cols = 8;
+    order.forEach((key, n) => {
+      const meta = ROULETTE_MARBLES[key];
+      const col = n % cols;
+      const row = Math.floor(n / cols);
+      const maxX = width - pad - radius;
+      marbles.push({
+        key,
+        color: meta.color,
+        r: radius,
+        x: Math.min(maxX, pad + radius + col * radius * 2.15 + (row % 2) * radius * 0.15),
+        y: height - pad - radius - row * radius * 2.05,
+        vx: (Math.random() - 0.5) * 8,
+        vy: 18,
+      });
+    });
+    if (!stackOrder.length) {
+      let falling = 0;
+      keys.forEach((key) => {
+        const meta = ROULETTE_MARBLES[key];
+        for (let i = 0; i < arrive[key]; i += 1) {
+          const maxX = width - pad - radius;
+          marbles.push({
+            color: meta.color,
+            r: radius,
+            x: Math.min(maxX, pad + radius + (falling % cols) * radius * 2.15),
+            y: pad + radius + (falling % 4) * radius * 0.45,
+            vx: (Math.random() - 0.5) * 40,
+            vy: 70 + Math.random() * 90,
+          });
+          falling += 1;
+        }
+      });
+    }
+  }
+
+  function grabNearest() {
+    const magnetPx = pad + (width - pad * 2) * magnetXLive;
+    const pile = marbles.filter((m) => !m.lift && !m.lifting);
+    const ranked = pile
+      .map((m) => ({ m, d: Math.abs(m.x - magnetPx) + Math.max(0, (height * 0.62) - m.y) * 0.35 }))
+      .sort((a, b) => a.d - b.d);
+    const need = liftKeys.slice();
+    const chosen = [];
+    ranked.forEach(({ m }) => {
+      const at = need.indexOf(m.key);
+      if (at < 0 || chosen.length >= liftKeys.length) return;
+      need.splice(at, 1);
+      chosen.push(m);
+    });
+    ranked.forEach(({ m }) => {
+      if (chosen.length >= liftKeys.length || chosen.includes(m)) return;
+      chosen.push(m);
+    });
+    chosen.forEach((m, index) => {
+      const meta = ROULETTE_MARBLES[liftKeys[index]] || ROULETTE_MARBLES[m.key];
+      if (meta) {
+        m.color = meta.color;
+        m.name = meta.name;
+      }
+      m.lift = true;
+      m.liftAt = performance.now();
+    });
+  }
+
+  function contain(m) {
+    const left = pad + m.r;
+    const right = width - pad - m.r;
+    const top = pad + m.r;
+    const bottom = height - pad - m.r;
+    if (m.x < left) {
+      m.x = left;
+      m.vx = Math.abs(m.vx) * 0.45;
+    } else if (m.x > right) {
+      m.x = right;
+      m.vx = -Math.abs(m.vx) * 0.45;
+    }
+    if (m.y < top) {
+      m.y = top;
+      m.vy = Math.abs(m.vy) * 0.35;
+    } else if (m.y > bottom) {
+      m.y = bottom;
+      m.vy = -Math.abs(m.vy) * 0.4;
+      m.vx *= 0.84;
+    }
+  }
+
+  function bounce(a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy);
+    const min = a.r + b.r;
+    if (!dist || dist >= min) return;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const overlap = min - dist;
+    a.x -= nx * overlap * 0.5;
+    a.y -= ny * overlap * 0.5;
+    b.x += nx * overlap * 0.5;
+    b.y += ny * overlap * 0.5;
+    const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+    if (rel > 0) return;
+    const impulse = -1.55 * rel * 0.5;
+    a.vx -= impulse * nx;
+    a.vy -= impulse * ny;
+    b.vx += impulse * nx;
+    b.vy += impulse * ny;
+  }
+
+  function step(dt) {
+    const now = performance.now();
+    const idleX = marbleMotion.saw ? 0 : Math.sin(now / 900) * 0.22;
+    const gx = (marbleMotion.x + idleX) * 1700;
+    const gy = marbleMotion.y * 1700;
+    const shake = marbleMotion.shake;
+    if (shake > 0) {
+      marbles.forEach((m) => {
+        if (m.lifting) return;
+        m.vx += (Math.random() - 0.5) * shake * 16;
+        m.vy += (Math.random() - 0.78) * shake * 18;
+      });
+      marbleMotion.shake *= 0.82;
+    }
+    const magnetPx = pad + (width - pad * 2) * magnetXLive;
+    marbles.forEach((m) => {
+      if (m.lift && !m.lifting) {
+        if (now >= m.liftAt) {
+          m.lifting = true;
+          m.vy = -320 - magnetCount * 40;
+        } else {
+          return;
+        }
+      }
+      if (m.lifting) return;
+      m.vx += gx * dt;
+      m.vy += gy * dt;
+      m.vx *= 0.992;
+      m.vy *= 0.992;
+      const speed = Math.hypot(m.vx, m.vy);
+      if (speed > 1400) {
+        m.vx *= 1400 / speed;
+        m.vy *= 1400 / speed;
+      }
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+    });
+    const resting = marbles.filter((m) => !m.lifting && !m.lift);
+    let calm = 0;
+    resting.forEach((m) => {
+      const speed = Math.hypot(m.vx, m.vy);
+      if (speed < 320 && m.y > height * 0.38) calm += 1;
+    });
+    const ratio = resting.length ? calm / resting.length : 1;
+    jarAge += dt;
+    const calmNow = ratio > 0.45 || resting.length === 0 || jarAge > 3;
+    settledFor = calmNow ? settledFor + dt : Math.max(0, settledFor - dt);
+    if (liftKeys.length && !magnetVisible && settledFor >= 2.4) {
+      magnetVisible = true;
+    }
+    if (magnetVisible && !grabbed) {
+      magnetPower = Math.min(1, magnetPower + dt / 0.85);
+      if (magnetPower >= 1) {
+        grabbed = true;
+        grabNearest();
+      }
+    }
+    const chain = marbles.filter((m) => m.lift || m.lifting);
+    chain.forEach((m, index) => {
+      const anchor = index === 0
+        ? { x: magnetPx, y: 42 }
+        : chain[index - 1];
+      const rest = ((index === 0 ? 10 : chain[index - 1].r) + m.r) * 0.92;
+      const swing = Math.sin(now / 650 + index) * (6 + index * 2);
+      const tx = anchor.x + swing;
+      const ty = anchor.y + rest;
+      m.vx += (tx - m.x) * 18 * dt;
+      m.vy += (ty - m.y) * 18 * dt;
+      m.vy += 500 * dt;
+      m.vx *= 0.82;
+      m.vy *= 0.82;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      const dx = m.x - anchor.x;
+      const dy = m.y - anchor.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      m.x = anchor.x + (dx / dist) * rest;
+      m.y = anchor.y + (dy / dist) * rest;
+      m.lifting = true;
+      m.shown = index === 0;
+    });
+    for (let pass = 0; pass < 3; pass += 1) {
+      for (let i = 0; i < resting.length; i += 1) {
+        for (let j = i + 1; j < resting.length; j += 1) bounce(resting[i], resting[j]);
+        contain(resting[i]);
+      }
+    }
+  }
+
+  function drawBowl() {
+    const x = 8;
+    const y = 8;
+    const w = width - 16;
+    const h = height - 16;
+    const r = 26;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    const glass = ctx.createLinearGradient(0, y, 0, y + h);
+    glass.addColorStop(0, "rgba(255,255,255,0.08)");
+    glass.addColorStop(1, "rgba(0,0,0,0.18)");
+    ctx.fillStyle = glass;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.34)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function drawMarble(m) {
+    const r = m.r * (m.scale || 1);
+    if (!m.lifting) {
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y + r * 0.78, r * 0.7, r * 0.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fill();
+    }
+    const glow = ctx.createRadialGradient(m.x - r * 0.35, m.y - r * 0.42, r * 0.08, m.x, m.y, r);
+    glow.addColorStop(0, "rgba(255,255,255,0.95)");
+    glow.addColorStop(0.18, marbleHex(m.color, 0.42));
+    glow.addColorStop(0.62, m.color);
+    glow.addColorStop(1, marbleHex(m.color, -0.48));
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = glow;
+    ctx.fill();
+    ctx.lineWidth = m.lifting ? 3 : 1;
+    ctx.strokeStyle = m.lifting ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.3)";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(m.x - r * 0.28, m.y - r * 0.36, r * 0.2, r * 0.12, -0.6, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.fill();
+  }
+
+  function drawMagnet() {
+    if (!magnetVisible) return;
+    const x = pad + (width - pad * 2) * magnetXLive;
+    const y = 10;
+    const scale = magnetCount >= 3 ? 1.34 : magnetCount === 2 ? 1.16 : 1;
+    const power = magnetPower;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = 0.28 + 0.72 * power;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = power > 0.65 ? "#d4546e" : "rgba(176,180,188,0.9)";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, 10, 18, Math.PI, 0);
+    ctx.stroke();
+    ctx.strokeStyle = power > 0.65 ? "#e8edf2" : "rgba(198,202,210,0.9)";
+    ctx.beginPath();
+    ctx.moveTo(-18, 10);
+    ctx.lineTo(-18, 30);
+    ctx.moveTo(18, 10);
+    ctx.lineTo(18, 30);
+    ctx.stroke();
+    if (power > 0.62) {
+      ctx.globalAlpha = 0.22 + 0.35 * power;
+      ctx.strokeStyle = "#8eb6ff";
+      ctx.lineWidth = 2 + magnetCount;
+      ctx.beginPath();
+      ctx.moveTo(0, 32);
+      ctx.quadraticCurveTo(0, 52 + magnetCount * 6, 0, 70 + magnetCount * 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFist(x, y, size) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "#f0c2a0";
+    ctx.strokeStyle = "rgba(40, 24, 18, 0.85)";
+    ctx.lineWidth = Math.max(1, size * 0.08);
+    ctx.beginPath();
+    ctx.arc(0, size * 0.08, size * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    for (let i = 0; i < 4; i += 1) {
+      ctx.beginPath();
+      ctx.arc(-size * 0.24 + i * size * 0.16, -size * 0.22, size * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.36, size * 0.08, size * 0.12, size * 0.18, -0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLives() {
+    if (!lives) return;
+    const shown = Math.min(lives, 12);
+    const size = shown > 6 ? 13 : 16;
+    const gap = 4;
+    const right = width - 18;
+    const top = 22;
+    for (let i = 0; i < shown; i += 1) {
+      const col = i % 6;
+      const row = Math.floor(i / 6);
+      drawFist(right - col * (size + gap), top + row * (size + gap), size);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    drawBowl();
+    if (!marbles.length) {
+      ctx.fillStyle = "rgba(255,255,255,0.6)";
+      ctx.font = "15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("No marbles in the bag", width / 2, height / 2);
+      return;
+    }
+    marbles.slice().sort((a, b) => a.y - b.y).forEach(drawMarble);
+    drawMagnet();
+    drawLives();
+  }
+
+  function frame(now) {
+    if (!running || !canvas.isConnected) {
+      stop();
+      return;
+    }
+    if (canvas.clientWidth && (canvas.clientWidth !== width || canvas.clientHeight !== height)) {
+      layout();
+    }
+    if (document.hidden) {
+      last = now;
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    if (!last) last = now;
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    step(dt);
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+
+  function boot() {
+    if (!canvas.isConnected) return;
+    if (!canvas.clientWidth) {
+      requestAnimationFrame(boot);
+      return;
+    }
+    layout();
+    seed();
+    enableMarbleMotion();
+    raf = requestAnimationFrame(frame);
+  }
+
+  boot();
 }
 
 function rouletteLegend(counts) {
@@ -13467,31 +14518,63 @@ function rouletteLegend(counts) {
   return list;
 }
 
-function rouletteAvailable(game) {
+function arrangeMarbles(dynamicId, action, marble) {
+  return api(`/dynamics/${dynamicId}/play-games/roulette/stack`, {
+    method: "POST",
+    body: JSON.stringify({ action, marble: marble || "" }),
+  }).then((next) => paintRouletteView(dynamicId, next));
+}
+
+function rouletteAvailable(game, lifted, dynamicId) {
   const bag = game.bag || {};
-  return el("div", { className: "card stack" }, [
+  const incoming = marbleBagIncoming(dynamicId, bag);
+  const lift = Array.isArray(lifted) ? lifted : [];
+  const canvas = el("canvas", { className: "roulette-jar", "aria-label": "Marbles in the bag" });
+  requestAnimationFrame(() => {
+    if (!canvas.isConnected) return;
+    startMarbleJar(canvas, {
+      bag,
+      stack: game.stack,
+      incoming,
+      lift,
+      magnetX: game.magnet && game.magnet.x,
+      magnetCount: lift.length || (game.magnet && game.magnet.count) || 1,
+      lives: Number(game.pending_count) || 0,
+    });
+  });
+  const counts = game.you_are_dominant
+    ? rouletteLegend(bag)
+    : rouletteCounts(dynamicId, game, "bag");
+  const card = el("div", { className: "card stack" }, [
     el("h2", {}, "Marbles available"),
-    roulettePie(bag),
-    rouletteLegend(bag),
+    canvas,
+    el("p", { className: "muted" }, "The magnet takes the top row once the marbles settle. Put a marble on top to change the next pull."),
+    counts,
   ]);
+  if (game.you_are_dominant && game.enabled) {
+    const row = el("div", { className: "row wrap marble-arrange" });
+    ["R", "D", "O"].forEach((key) => {
+      const meta = ROULETTE_MARBLES[key];
+      row.appendChild(el("button", {
+        type: "button",
+        className: "ghost-btn",
+        onClick: () => arrangeMarbles(dynamicId, "top", key).catch((err) => showToast(err.message)),
+      }, `${meta.name} on top`));
+    });
+    row.appendChild(el("button", {
+      type: "button",
+      className: "ghost-btn",
+      onClick: () => arrangeMarbles(dynamicId, "shake").catch((err) => showToast(err.message)),
+    }, "Shake"));
+    card.appendChild(row);
+  }
+  return card;
 }
 
-function rouletteTally(game) {
-  const tally = game.pull_tally || {};
-  return el("div", { className: "card stack" }, [
-    el("h2", {}, "Pulls"),
-    rouletteLegend({
-      R: tally.R || 0,
-      D: tally.D || 0,
-      O: tally.O || 0,
-    }),
-  ]);
-}
-
-function rouletteTwoFinger(label, action) {
+function rouletteTwoFinger(label, action, hint = "Two fingers") {
   const button = el("button", { type: "button", className: "primary-btn roulette-twofinger" }, [
     el("span", {}, label),
-    el("span", { className: "muted" }, "Two fingers"),
+    el("span", { className: "muted" }, hint),
   ]);
   const pointers = new Set();
   let busy = false;
@@ -13570,8 +14653,8 @@ function rouletteRuleLabel(rule) {
 
 function rouletteGrantEditor(dynamicId, game) {
   const rules = (game.grant_rules || []).map((rule) => ({ ...rule }));
-  const card = el("div", { className: "card stack" }, [
-    el("h2", {}, "What earns a pull"),
+  const card = el("details", { className: "card stack" }, [
+    el("summary", {}, "Add/Remove Tasks that earn Pulls"),
   ]);
   if (!rules.length) card.appendChild(el("p", { className: "muted" }, "Nothing earns a pull until you add a rule."));
   rules.forEach((rule) => {
@@ -17594,7 +18677,7 @@ function renderFeelings(dynamicId) {
     .catch((err) => setViewContent(el("p", { className: "error" }, err.message)));
 }
 
-function renderCumulativeOrgasmChart(series, partners) {
+function renderCumulativeOrgasmChart(series, partners, { showRuins = true } = {}) {
   const wrap = el("div", { className: "cum-chart-wrap" });
   if (!series?.length || !partners?.length) {
     wrap.appendChild(el("p", { className: "muted" }, "No orgasm data in the last 30 days."));
@@ -17603,18 +18686,23 @@ function renderCumulativeOrgasmChart(series, partners) {
   const w = 360;
   const h = 180;
   const pad = { t: 16, r: 12, b: 28, l: 32 };
-  const values = series.flatMap((pt) => [
-    ...Object.values(pt.by_partner || {}),
-    ...Object.values(pt.ruined_by_partner || {}),
-  ]);
+  const values = series.flatMap((pt) => {
+    const nums = [...Object.values(pt.by_partner || {})];
+    if (showRuins) nums.push(...Object.values(pt.ruined_by_partner || {}));
+    return nums;
+  });
   const maxY = Math.max(1, ...values.map((value) => Number(value) || 0));
-  const colors = ["var(--accent)", "#7eb8a8", "#c97b4a", "#8a9bb8"];
   const svgNS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(svgNS, "svg");
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svg.setAttribute("class", "cum-line-chart");
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Cumulative full and ruined orgasms over 30 days, starting from last month");
+  svg.setAttribute(
+    "aria-label",
+    showRuins
+      ? "Cumulative full and ruined orgasms over 30 days, starting from last month"
+      : "Cumulative full orgasms over 30 days, starting from last month"
+  );
 
   function xAt(i) {
     return pad.l + (i / Math.max(1, series.length - 1)) * (w - pad.l - pad.r);
@@ -17631,9 +18719,10 @@ function renderCumulativeOrgasmChart(series, partners) {
   base.setAttribute("class", "cum-axis");
   svg.appendChild(base);
 
+  const seriesKeys = showRuins ? ["by_partner", "ruined_by_partner"] : ["by_partner"];
   partners.forEach((partner, pIdx) => {
-    const color = colors[pIdx % colors.length];
-    ["by_partner", "ruined_by_partner"].forEach((key) => {
+    const slot = pIdx % 4;
+    seriesKeys.forEach((key) => {
       const pts = series.map((pt, i) => {
         const v = Number((pt[key] || {})[partner.membership_id] || 0);
         return `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`;
@@ -17641,11 +18730,7 @@ function renderCumulativeOrgasmChart(series, partners) {
       const poly = document.createElementNS(svgNS, "polyline");
       poly.setAttribute("points", pts);
       poly.setAttribute("fill", "none");
-      poly.setAttribute("stroke", color);
-      poly.setAttribute("stroke-width", key === "by_partner" ? "2.5" : "2");
-      poly.setAttribute("stroke-linejoin", "round");
-      poly.setAttribute("stroke-linecap", "round");
-      if (key === "ruined_by_partner") poly.setAttribute("stroke-dasharray", "5 4");
+      poly.setAttribute("class", key === "ruined_by_partner" ? `cum-line is-ruin p${slot}` : `cum-line p${slot}`);
       svg.appendChild(poly);
     });
     series.forEach((pt, i) => {
@@ -17655,9 +18740,7 @@ function renderCumulativeOrgasmChart(series, partners) {
         dot.setAttribute("cx", xAt(i).toFixed(1));
         dot.setAttribute("cy", (h - pad.b - 7 - (pIdx * 6) - (n * 3)).toFixed(1));
         dot.setAttribute("r", "3.2");
-        dot.setAttribute("fill", color);
-        dot.setAttribute("stroke", "var(--bg-card, #111)");
-        dot.setAttribute("stroke-width", "1");
+        dot.setAttribute("class", "cum-denial-dot");
         svg.appendChild(dot);
       }
     });
@@ -17666,19 +18749,21 @@ function renderCumulativeOrgasmChart(series, partners) {
   wrap.appendChild(svg);
   const legend = el("div", { className: "history-legend" });
   partners.forEach((p, idx) => {
-    const color = colors[idx % colors.length];
+    const slot = idx % 4;
     legend.appendChild(el("span", {
-      className: `history-legend-item p${idx}`,
-      style: `border-color: ${color}`,
+      className: `history-legend-item p${slot}`,
     }, `${p.name} full`));
-    legend.appendChild(el("span", {
-      className: `history-legend-item p${idx}`,
-      style: `border-color: ${color}; border-style: dashed`,
-    }, `${p.name} ruined`));
+    if (showRuins) {
+      legend.appendChild(el("span", {
+        className: `history-legend-item kind-ruin p${slot}`,
+      }, `${p.name} ruined`));
+    }
   });
-  legend.appendChild(el("span", { className: "history-legend-item" }, "Dots = denials"));
+  legend.appendChild(el("span", { className: "history-legend-item kind-denial" }, "Denials"));
   wrap.appendChild(legend);
-  wrap.appendChild(el("p", { className: "muted" }, "Lines start at last month’s total, then add this month. Dots mark denial days."));
+  wrap.appendChild(el("p", { className: "muted" }, showRuins
+    ? "Solid lines are full orgasms. Dashed lines are ruined. Dots are denials. Colors follow the legend."
+    : "Solid lines are full orgasms. Dots are denials. Colors follow the legend."));
   return wrap;
 }
 
@@ -17714,9 +18799,13 @@ function renderTracking(dynamicId) {
       }).catch(() => {});
 
       if (metric("partner_chart_90d")) {
+        const viewerDominant = typeof stats.you_are_dominant === "boolean"
+          ? stats.you_are_dominant
+          : youAreDominant(dynamic);
+        const showRuins = !hideRuinSeriesForViewer(viewerDominant, stats.has_ruined_orgasms);
         stack.appendChild(el("div", { className: "card stack" }, [
           el("h2", {}, "Orgasm breakdown (30 days cumulative)"),
-          renderCumulativeOrgasmChart(stats.cumulative_30d || [], stats.partners || []),
+          renderCumulativeOrgasmChart(stats.cumulative_30d || [], stats.partners || [], { showRuins }),
         ]));
       }
 
@@ -19301,18 +20390,31 @@ function renderChastity(dynamicId) {
               onClick: async () => {
                 const window = presetWindowForDate(new Date(), applied.preset);
                 if (!window || !partner.active_lockup_id) return;
+                const payload = {
+                  break_type: applied.preset.break_type,
+                  break_reason: applied.preset.name,
+                  started_at: window.started_at,
+                  ended_at: window.ended_at,
+                  note: applied.preset.name,
+                  tags: [applied.preset.name],
+                };
+                const active = (lockups || []).find((row) => row.id === partner.active_lockup_id);
+                const existing = isSleepPreset(applied.preset)
+                  ? sleepUnlockForNight(active, sleepUnlockNightKey(window.started_at))
+                  : null;
                 try {
-                  await api(`/dynamics/${dynamicId}/chastity/${partner.active_lockup_id}/break`, {
-                    method: "POST",
-                    body: JSON.stringify({
-                      break_type: applied.preset.break_type,
-                      break_reason: applied.preset.name,
-                      started_at: window.started_at,
-                      ended_at: window.ended_at,
-                      note: applied.preset.name,
-                      tags: [applied.preset.name],
-                    }),
-                  });
+                  if (existing) {
+                    await api(`/dynamics/${dynamicId}/chastity/${partner.active_lockup_id}/break/${existing.id}`, {
+                      method: "PATCH",
+                      body: JSON.stringify(payload),
+                    });
+                    showToast("Sleep unlock updated.");
+                  } else {
+                    await api(`/dynamics/${dynamicId}/chastity/${partner.active_lockup_id}/break`, {
+                      method: "POST",
+                      body: JSON.stringify(payload),
+                    });
+                  }
                   renderChastity(dynamicId);
                 } catch (err) {
                   error.textContent = err.message;
@@ -20588,7 +21690,7 @@ function renderSleep(dynamicId) {
   ])
     .then(async ([status, sessions]) => {
       const healthOk = parseRoute().query.get("health") === "google_ok" || parseRoute().query.get("sleep") === "google_ok";
-      if (healthOk) showToast("Health data connected. Tap Sync if nights did not import.");
+      if (healthOk) showToast("Health data connected.");
       const stack = el("div", { className: "stack" }, [
         buildHubHeader(dynamicId, "Sleep tracking", {
           subtitle: "Off by default. Either partner can enable it in Application features.",
@@ -20630,29 +21732,20 @@ function renderSleep(dynamicId) {
         ),
       ]);
       syncCard.appendChild(healthConnectHint("sleep"));
-      syncCard.appendChild(el("div", { className: "row wrap" }, [
-          el("button", {
-            className: "primary-btn",
-            type: "button",
-            onClick: async () => {
-              error.classList.add("hidden");
-              try {
-                const out = await syncHealthConnect("sleep", dynamicId, { since, days });
-                let msg = `Health Connect imported ${out.imported} night(s)`;
-                if (since) msg += ` since ${since}`;
-                msg += ".";
-                if (out.history_limited) {
-                  msg += " Older nights need “past data” allowed in Health Connect.";
-                }
-                showToast(msg);
-                renderSleep(dynamicId);
-              } catch (err) {
-                error.textContent = err.message;
-                error.classList.remove("hidden");
-              }
-            },
-          }, isNativeApp() ? "Sync Health Connect" : "Connect Health Connect"),
-      ]));
+      const sleepImportLine = el("p", { className: "muted" }, isNativeApp()
+        ? "Nights import from Health Connect on their own."
+        : "");
+      syncCard.appendChild(sleepImportLine);
+      if (isNativeApp()) {
+        maybeAutoImport("sleep", dynamicId, { since, days }).then((result) => {
+          if (result && result.error) {
+            error.textContent = result.error;
+            error.classList.remove("hidden");
+            return;
+          }
+          if (typeof result === "number" && result > 0) renderSleep(dynamicId);
+        });
+      }
       const extraSync = el("details", { className: "hub-setup-details" }, [
         el("summary", {}, "Garmin / Apple Health"),
         el("div", { className: "row wrap" }, [
@@ -20801,26 +21894,37 @@ function cycleFlowLabel(flow) {
   return CYCLE_FLOW_OPTIONS.find(([value]) => value === flow)?.[1] || flow || "None";
 }
 
+function cyclePredictionLine(person) {
+  const summary = (person && person.summary) || {};
+  const name = person && person.display_name && !person.is_you ? `${person.display_name}: ` : "";
+  if (summary.on_period && summary.predicted_next) return `${name}On period. Next one around ${summary.predicted_next}.`;
+  if (summary.predicted_next) return `${name}Next period around ${summary.predicted_next}.`;
+  if (summary.last_period_start) return `${name}Last period started ${summary.last_period_start}.`;
+  return `${name}No period on file yet.`;
+}
+
 function cycleSummaryCard(person) {
   const summary = person.summary || {};
   const bits = [];
   if (summary.on_period) bits.push(el("span", { className: "pill ok" }, "On period"));
   if (summary.cycle_day) bits.push(el("span", { className: "pill" }, `Day ${summary.cycle_day}`));
   if (summary.last_period_start) bits.push(el("span", { className: "pill" }, `Last start ${summary.last_period_start}`));
-  if (summary.predicted_next) bits.push(el("span", { className: "pill" }, `Next ~${summary.predicted_next}`));
-  bits.push(el("span", { className: "pill" }, `${summary.logged_days || 0} day(s) logged`));
-  return el("div", { className: "cycle-summary-row" }, bits);
+  bits.push(el("span", { className: "pill" }, `${summary.logged_days || 0} day(s) from Health Connect`));
+  return el("div", { className: "stack" }, [
+    el("div", { className: "cycle-summary-row" }, bits),
+    el("p", { className: "cycle-prediction" }, cyclePredictionLine(person)),
+  ]);
 }
 
 function renderCycle(dynamicId) {
   setViewContent(el("p", { className: "muted" }, "Loading cycle…"));
   Promise.all([api(`/dynamics/${dynamicId}/cycle`), loadDynamic(dynamicId)])
-    .then(([status]) => {
+    .then(async ([status]) => {
       const healthOk = parseRoute().query.get("health") === "google_ok";
-      if (healthOk) showToast("Health data connected. Tap Sync if days did not import.");
+      if (healthOk) showToast("Health data connected.");
       const stack = el("div", { className: "stack" }, [
         buildHubHeader(dynamicId, "Cycle tracking", {
-          subtitle: "Period log for you. Your partner can see it. Off by default.",
+          subtitle: "Period days come from Health Connect. Your partner can see them.",
           sectionFilter: "tracking",
         }),
         el("button", {
@@ -20845,195 +21949,31 @@ function renderCycle(dynamicId) {
       const error = el("div", { className: "error hidden" });
       const since = status.history_since || "";
       const days = status.history_days || 90;
-      const syncCard = el("div", { className: "card stack" }, [
-        el("h2", {}, "Health Connect"),
-        el("p", { className: "muted" }, "Optional. Imports menstruation days from apps on this phone. Manual logging always works."),
-        since ? el("p", { className: "muted" }, `Sync reads from ${since} (first UBETRA log) through today.`) : null,
-      ]);
-      syncCard.appendChild(healthConnectHint("cycle"));
-      syncCard.appendChild(el("div", { className: "row wrap" }, [
-        el("button", {
-          className: "primary-btn",
-          type: "button",
-          onClick: async () => {
-            error.classList.add("hidden");
-            try {
-              const out = await syncHealthConnect("cycle", dynamicId, { since, days });
-              showToast(`Health Connect imported ${out.imported} day(s).`);
-              renderCycle(dynamicId);
-            } catch (err) {
-              error.textContent = err.message;
-              error.classList.remove("hidden");
-            }
-          },
-        }, isNativeApp() ? "Sync Health Connect" : "Connect Health Connect"),
-      ]));
-      syncCard.appendChild(error);
-      stack.appendChild(syncCard);
+      if (isNativeApp()) {
+        const imported = await maybeAutoImport("cycle", dynamicId, { since, days });
+        if (imported && imported.error) {
+          error.textContent = imported.error;
+          error.classList.remove("hidden");
+        } else if (typeof imported === "number" && imported > 0) {
+          status = await api(`/dynamics/${dynamicId}/cycle`);
+        }
+      }
+      if (!error.classList.contains("hidden")) stack.appendChild(error);
 
-      const you = (status.people || []).find((person) => person.is_you);
-      const partners = (status.people || []).filter((person) => !person.is_you);
+      const cyclePeople = (status.people || []).filter((person) => isFemaleCyclePerson(state.currentDynamic, person));
+      const you = cyclePeople.find((person) => person.is_you);
+      const partners = cyclePeople.filter((person) => !person.is_you);
 
       if (you) {
-        const dayInput = el("input", { type: "date", value: localISODate() });
-        const notesInput = el("textarea", { rows: "2", placeholder: "Notes (optional)" });
-        const saveError = el("div", { className: "error hidden" });
-        let flow = "none";
-        const selectedSymptoms = new Set();
-
-        const flowRow = el("div", { className: "row wrap" });
-        const symptomRow = el("div", { className: "row wrap" });
-        const existingHint = el("p", { className: "muted" }, "");
-
-        const paintFlow = () => {
-          flowRow.querySelectorAll(".tag-chip").forEach((chip) => {
-            chip.classList.toggle("active", chip.dataset.flow === flow);
-          });
-        };
-        CYCLE_FLOW_OPTIONS.forEach(([value, label]) => {
-          const chip = el("button", {
-            type: "button",
-            className: "tag-chip",
-            onClick: () => {
-              flow = value;
-              paintFlow();
-            },
-          }, [el("span", { className: `cycle-flow-dot ${value}` }), label]);
-          chip.dataset.flow = value;
-          flowRow.appendChild(chip);
-        });
-
-        const paintSymptoms = () => {
-          symptomRow.querySelectorAll(".tag-chip").forEach((chip) => {
-            chip.classList.toggle("active", selectedSymptoms.has(chip.dataset.symptom));
-          });
-        };
-        CYCLE_SYMPTOMS.forEach((name) => {
-          const chip = el("button", {
-            type: "button",
-            className: "tag-chip",
-            onClick: () => {
-              if (selectedSymptoms.has(name)) selectedSymptoms.delete(name);
-              else selectedSymptoms.add(name);
-              paintSymptoms();
-            },
-          }, name);
-          chip.dataset.symptom = name;
-          symptomRow.appendChild(chip);
-        });
-
-        const fillDay = () => {
-          const match = (you.logs || []).find((row) => row.day === dayInput.value);
-          flow = match?.flow || "none";
-          selectedSymptoms.clear();
-          (match?.symptoms || []).forEach((item) => selectedSymptoms.add(item));
-          notesInput.value = match?.notes || "";
-          existingHint.textContent = match
-            ? `Editing ${match.day} (${match.source}).`
-            : "New day — your partner will see this.";
-          paintFlow();
-          paintSymptoms();
-        };
-        dayInput.addEventListener("change", fillDay);
-        fillDay();
-
-        stack.appendChild(el("div", { className: "card stack" }, [
-          el("h2", {}, "Your cycle"),
-          cycleSummaryCard(you),
-          el("p", { className: "muted" }, "Your partner can see flow, symptoms, and notes."),
-          el("label", {}, ["Day", dayInput]),
-          el("p", { className: "muted" }, "Flow"),
-          flowRow,
-          el("p", { className: "muted" }, "Symptoms"),
-          symptomRow,
-          notesInput,
-          existingHint,
-          saveError,
-          el("div", { className: "row wrap" }, [
-            el("button", {
-              className: "primary-btn",
-              type: "button",
-              onClick: async () => {
-                saveError.classList.add("hidden");
-                try {
-                  await api(`/dynamics/${dynamicId}/cycle/day`, {
-                    method: "PUT",
-                    body: JSON.stringify({
-                      day: dayInput.value,
-                      flow,
-                      symptoms: [...selectedSymptoms],
-                      notes: notesInput.value,
-                    }),
-                  });
-                  showToast("Cycle day saved.");
-                  renderCycle(dynamicId);
-                } catch (err) {
-                  saveError.textContent = err.message;
-                  saveError.classList.remove("hidden");
-                }
-              },
-            }, "Save day"),
-            el("button", {
-              className: "ghost-btn",
-              type: "button",
-              onClick: async () => {
-                if (!confirm("Delete this day’s cycle log?")) return;
-                saveError.classList.add("hidden");
-                try {
-                  await api(`/dynamics/${dynamicId}/cycle/day/${dayInput.value}`, { method: "DELETE" });
-                  showToast("Day removed.");
-                  renderCycle(dynamicId);
-                } catch (err) {
-                  saveError.textContent = err.message;
-                  saveError.classList.remove("hidden");
-                }
-              },
-            }, "Delete day"),
-          ]),
+        stack.appendChild(el("div", { className: "card cycle-phase-card" }, [
+          cyclePhaseIcons(you.summary || {}),
         ]));
-
-        const recent = el("div", { className: "stack" }, [el("h3", {}, "Your recent days")]);
-        if (!(you.logs || []).length) {
-          recent.appendChild(el("p", { className: "muted" }, "No days logged yet."));
-        } else {
-          you.logs.slice(0, 21).forEach((row) => {
-            recent.appendChild(el("div", { className: "card stack" }, [
-              el("strong", {}, [
-                el("span", { className: `cycle-flow-dot ${row.flow}` }),
-                `${row.day} · ${cycleFlowLabel(row.flow)} · ${row.source}`,
-              ]),
-              (row.symptoms || []).length
-                ? el("p", { className: "muted" }, row.symptoms.join(", "))
-                : null,
-              row.notes ? el("p", {}, row.notes) : null,
-            ]));
-          });
-        }
-        stack.appendChild(recent);
       }
 
       partners.forEach((person) => {
-        const card = el("div", { className: "card stack" }, [
-          el("h2", {}, `${person.display_name}’s cycle`),
-          cycleSummaryCard(person),
-        ]);
-        if (!(person.logs || []).length) {
-          card.appendChild(el("p", { className: "muted" }, "No days logged yet."));
-        } else {
-          person.logs.slice(0, 21).forEach((row) => {
-            card.appendChild(el("div", { className: "stack" }, [
-              el("strong", {}, [
-                el("span", { className: `cycle-flow-dot ${row.flow}` }),
-                `${row.day} · ${cycleFlowLabel(row.flow)}`,
-              ]),
-              (row.symptoms || []).length
-                ? el("p", { className: "muted" }, row.symptoms.join(", "))
-                : null,
-              row.notes ? el("p", {}, row.notes) : null,
-            ]));
-          });
-        }
-        stack.appendChild(card);
+        stack.appendChild(el("div", { className: "card cycle-phase-card" }, [
+          cyclePhaseIcons(person.summary || {}),
+        ]));
       });
 
       setViewContent(stack);
@@ -22255,6 +23195,46 @@ async function openInAppRecorder({ onCapture, maxSeconds = 12 } = {}) {
 let videoCallCtl = null;
 let incomingCallCtl = null;
 let videoWatchTimer = null;
+let dismissedInstructorInvite = "";
+
+function hideInstructorInvite() {
+  document.getElementById("instructor-invite")?.remove();
+}
+
+function maybeShowInstructorInvite(dynamicId, live) {
+  const open = !!(live?.invite && live.session_id && !live.force_end);
+  if (!open) {
+    hideInstructorInvite();
+    dismissedInstructorInvite = "";
+    return;
+  }
+  const you = (state.currentDynamic?.partners || []).find((p) => p.is_you);
+  if (!you || you.role === "dominant") return;
+  if (window.UbetraInstructor?.isOpen?.()) {
+    hideInstructorInvite();
+    return;
+  }
+  if (dismissedInstructorInvite === live.session_id) return;
+  if (document.getElementById("instructor-invite")) return;
+  const play = el("button", { type: "button", className: "primary-btn" }, "Play");
+  const later = el("button", { type: "button", className: "ghost-btn" }, "Not now");
+  const root = el("div", { id: "instructor-invite", className: "video-incoming", role: "dialog", "aria-label": "Instructor is ready" }, [
+    el("div", { className: "card stack video-incoming-card" }, [
+      el("strong", {}, "Instructor"),
+      el("p", {}, "Your keyholder started Instructor."),
+      el("div", { className: "row wrap" }, [play, later]),
+    ]),
+  ]);
+  play.addEventListener("click", () => {
+    hideInstructorInvite();
+    window.UbetraInstructor?.openSession(dynamicId, { source: "live", rejoin: true });
+  });
+  later.addEventListener("click", () => {
+    dismissedInstructorInvite = live.session_id;
+    hideInstructorInvite();
+  });
+  document.body.appendChild(root);
+}
 
 function startVideoCallWatcher() {
   if (videoWatchTimer) return;
@@ -22277,6 +23257,7 @@ async function pollIncomingVideoCall() {
   if (!dynamicId) return;
   const live = await api(`/dynamics/${dynamicId}/instructor/live`).catch(() => null);
   const instructorLive = !!(live?.session_id && !live.force_end);
+  maybeShowInstructorInvite(dynamicId, live);
   const data = await api(`/dynamics/${dynamicId}/video/call`).catch(() => null);
   const call = data?.call;
   if (!call || call.status === "ended") {
@@ -25858,8 +26839,11 @@ function renderSettings() {
     initialDynamicId
       ? api(`/dynamics/${initialDynamicId}/tags`).catch(() => ({ task_presets: DEFAULT_TASK_CATEGORY_TAGS }))
       : Promise.resolve({ task_presets: DEFAULT_TASK_CATEGORY_TAGS }),
+    initialDynamicId
+      ? api(`/dynamics/${initialDynamicId}/play-games/roulette`).catch(() => null)
+      : Promise.resolve(null),
   ])
-    .then(([settings, providers, assistantSettings, tones, dynamics, googleStatus, policy, featuresBundle, androidApp, autoPunish, goalsData, tagData]) => {
+    .then(([settings, providers, assistantSettings, tones, dynamics, googleStatus, policy, featuresBundle, androidApp, autoPunish, goalsData, tagData, rouletteGame]) => {
       if (dynamics.length) state.dynamics = dynamics;
       const providerMap = Object.fromEntries(providers.map((p) => [p.id, p]));
       const isSubmissive = !!(policy && policy.you_are_dominant === false);
@@ -26443,7 +27427,7 @@ function renderSettings() {
         usernameError,
       ]));
 
-      const currentTheme = document.documentElement.dataset.theme || "midnight";
+      const currentTheme = document.documentElement.dataset.themeChoice || "system";
       const themePicker = el("div", { className: "theme-picker" });
       THEME_OPTIONS.forEach((theme) => {
         const btn = el("button", {
@@ -26467,7 +27451,7 @@ function renderSettings() {
       });
       stack.appendChild(el("div", { className: "card stack" }, [
         el("h2", {}, "Appearance"),
-        el("p", { className: "muted" }, "Color theme for this device. Saved locally — not synced yet."),
+        el("p", { className: "muted" }, "System follows this phone’s light or dark setting. A theme you pick here stays on this device."),
         themePicker,
         el("h3", {}, "App icon"),
         el("p", { className: "muted" }, "Used on the home screen when you install the PWA. Violet is the Android default. If an already-installed icon doesn’t update, wait for Chrome to refresh it or reinstall."),
@@ -27863,6 +28847,34 @@ function renderSettings() {
           return requested ? "Privacy saved · change request sent" : "Privacy settings saved";
         },
       });
+
+      if (rouletteGame && initialDynamicId && policy?.you_are_dominant !== false) {
+        const gameOn = el("input", { type: "checkbox" });
+        gameOn.checked = !!rouletteGame.enabled;
+        const gameOnLine = el("p", { className: "muted" }, rouletteGame.enabled
+          ? "Marbles is on for this dynamic."
+          : "Marbles is off. Pulls and the bag stay quiet.");
+        gameOn.addEventListener("change", () => {
+          api(`/dynamics/${initialDynamicId}/play-games/roulette`, {
+            method: "PUT",
+            body: JSON.stringify({ enabled: gameOn.checked, mode: rouletteGame.mode || "virtual" }),
+          }).then((next) => {
+            gameOn.checked = !!next.enabled;
+            gameOnLine.textContent = next.enabled
+              ? "Marbles is on for this dynamic."
+              : "Marbles is off. Pulls and the bag stay quiet.";
+          }).catch((err) => {
+            gameOn.checked = !gameOn.checked;
+            showToast(err.message || "Could not update Marbles");
+          });
+        });
+        stack.appendChild(el("div", { className: "card stack" }, [
+          el("h2", {}, "Marbles"),
+          el("p", { className: "muted" }, "Turns the marble game on or off for this whole dynamic."),
+          el("label", { className: "row" }, [gameOn, el("span", {}, "Game on")]),
+          gameOnLine,
+        ]));
+      }
 
       if (featuresBundle && initialDynamicId) {
         const featureChecks = {};

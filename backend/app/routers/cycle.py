@@ -227,7 +227,14 @@ def get_cycle(
         .order_by(CycleLog.day.desc())
         .all()
     )
-    people = [_person_out(member, logs, membership.id) for member in members]
+    males = []
+    for member in members:
+        sex = ""
+        if getattr(member, "user", None) is not None:
+            sex = (getattr(member.user, "biological_sex", None) or "").strip().lower()
+        if sex == "female":
+            males.append(member)
+    people = [_person_out(member, logs, membership.id) for member in males]
     people.sort(key=lambda person: (not person.is_you, person.display_name.lower()))
     return CycleStatusOut(
         feature_enabled=True,

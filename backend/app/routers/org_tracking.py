@@ -45,6 +45,7 @@ from ..services.tracking_events import (
     entry_orgasm_tag_lists,
     has_denial_tag,
     has_full_orgasm_tag,
+    dynamic_has_ruined_orgasm,
     has_ruined_orgasm_tag,
     is_orgasm_event,
     is_play_event,
@@ -274,7 +275,7 @@ def tracking_stats(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> OrgTrackingStatsOut:
-    get_membership(dynamic_id, user, db)
+    membership = get_membership(dynamic_id, user, db)
     memberships = db.query(Membership).filter(Membership.dynamic_id == dynamic_id).all()
     glance = recent_orgasm_glance(db, dynamic_id, memberships)
     partners = glance["partners"]
@@ -362,6 +363,8 @@ def tracking_stats(
         partners=partners,
         recent_orgasm_label=label,
         cumulative_30d=cumulative_30d,
+        has_ruined_orgasms=dynamic_has_ruined_orgasm(db, dynamic_id),
+        you_are_dominant=is_dominant(membership),
     )
 
 

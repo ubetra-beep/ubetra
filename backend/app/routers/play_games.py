@@ -30,6 +30,15 @@ class RouletteBagIn(BaseModel):
     focus: str = "bag"
 
 
+class RouletteHoldIn(BaseModel):
+    action: str = "decline"
+
+
+class RouletteStackIn(BaseModel):
+    action: str = "shake"
+    marble: str = ""
+
+
 class RouletteGrantRuleIn(BaseModel):
     id: str = ""
     kind: str = "task_tag"
@@ -161,15 +170,65 @@ def put_roulette_grants(
     )
 
 
-@router.post("/{dynamic_id}/play-games/roulette/draw")
-def draw_roulette(
+@router.post("/{dynamic_id}/play-games/roulette/hold")
+def release_roulette_hold(
     dynamic_id: str,
+    payload: RouletteHoldIn,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    _dynamic(db, dynamic_id, user)
+    action = (payload.action or "decline").strip().lower()
+    dominant = _dominant(db, dynamic_id, user)
+    if action == "play":
+        return _roulette_call(lambda: roulette.mark_hold_playing(db, dynamic_id, you_are_dominant=dominant))
+    if action == "tapout":
+        return _roulette_call(lambda: roulette.tap_out_hold(db, dynamic_id))
+    if action == "cancel":
+        return _roulette_call(lambda: roulette.cancel_hold(db, dynamic_id, you_are_dominant=dominant))
+    if action == "forfeit":
+        return _roulette_call(lambda: roulette.forfeit_reward_marbles(db, dynamic_id, you_are_dominant=dominant))
+    if action != "decline":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown hold action")
+    return _roulette_call(lambda: roulette.release_hold(db, dynamic_id, you_are_dominant=dominant))
+
+
+@router.post("/{dynamic_id}/play-games/roulette/stack")
+def arrange_roulette_stack(
+    dynamic_id: str,
+    payload: RouletteStackIn,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
     _dynamic(db, dynamic_id, user)
     return _roulette_call(
-        lambda: roulette.perform_draw(db, dynamic_id, you_are_dominant=_dominant(db, dynamic_id, user))
+        lambda: roulette.arrange_bag_stack(
+            db,
+            dynamic_id,
+            you_are_dominant=_dominant(db, dynamic_id, user),
+            action=payload.action,
+            marble=payload.marble,
+        )
+    )
+
+
+@router.post("/{dynamic_id}/play-games/roulette/draw")
+def draw_roulette(
+    dynamic_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    earned: bool = False,
+    single: bool = False,
+) -> dict:
+    _dynamic(db, dynamic_id, user)
+    return _roulette_call(
+        lambda: roulette.perform_draw(
+            db,
+            dynamic_id,
+            you_are_dominant=_dominant(db, dynamic_id, user),
+            earned=earned,
+            single=single,
+        )
     )
 
 

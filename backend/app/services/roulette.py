@@ -6,10 +6,12 @@ Logged orgasms, ruins, and denials move the marbles.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import random
 from datetime import datetime, timedelta
+from math import ceil
 
 from sqlalchemy.orm import Session, joinedload
 
@@ -21,6 +23,8 @@ log = logging.getLogger(__name__)
 
 MARBLE_NAMES = {"R": "Ruin", "D": "Denial", "O": "Orgasm"}
 RULE_KEYS = ("high_ruin", "gambler", "desperation", "hot_hand", "mercy", "veto", "task_gate")
+MAX_PULL = 3
+STACK_ROW = 8
 _RNG = random.SystemRandom()
 
 
@@ -90,13 +94,51 @@ def _note(state: dict, marble: str, source: str, notes: list[str], at: datetime)
     state["history"] = state["history"][-80:]
 
 
-def apply_outcome(state: dict, marble: str, *, force_continue: bool = False) -> tuple[bool, list[str]]:
+def _give_orgasm(state: dict) -> int:
+    """Put one orgasm marble back. Removed marbles return first, then reserve."""
+    removed = state.setdefault("removed", {"R": 0, "D": 0, "O": 0})
+    bag = state["bag"]
+    if int(removed.get("O") or 0) > 0:
+        removed["O"] = int(removed["O"]) - 1
+        bag["O"] = int(bag.get("O") or 0) + 1
+        return 1
+    got = _take(state["reserve"], "O", 1)
+    if got:
+        bag["O"] = int(bag.get("O") or 0) + got
+    return got
+
+
+def _return_pull_orgasms(state: dict, denials: int) -> list[str]:
+    """One orgasm per denial, except two denials in the same pull return only one."""
+    want = ceil(denials / 2) if denials else 0
+    if want <= 0:
+        return []
+    got = 0
+    for _ in range(want):
+        got += _give_orgasm(state)
+    if denials == 1:
+        return ["The denial put an orgasm marble back."] if got else ["No orgasm marble was left to put back."]
+    if denials == 2:
+        return ["Two denials put one orgasm marble back."] if got else ["Two denials, and no orgasm marble was left to put back."]
+    noun = "marble" if got == 1 else "marbles"
+    return [f"{denials} denials put {got} orgasm {noun} back."]
+
+
+def apply_outcome(
+    state: dict,
+    marble: str,
+    *,
+    force_continue: bool = False,
+    already_out: bool = False,
+    defer_orgasm: bool = False,
+) -> tuple[bool, list[str]]:
     """Move one marble of this color and apply its feedback. Returns (session_ended, notes)."""
     bag = state["bag"]
     reserve = state["reserve"]
-    if int(bag.get(marble) or 0) <= 0:
-        return False, [f"The bag has no {MARBLE_NAMES.get(marble, marble).lower()} marble."]
-    bag[marble] = int(bag[marble]) - 1
+    if not already_out:
+        if int(bag.get(marble) or 0) <= 0:
+            return False, [f"The bag has no {MARBLE_NAMES.get(marble, marble).lower()} marble."]
+        bag[marble] = int(bag[marble]) - 1
     ended = False
     if marble == "O":
         state.setdefault("removed", {"R": 0, "D": 0, "O": 0})
@@ -113,10 +155,9 @@ def apply_outcome(state: dict, marble: str, *, force_continue: bool = False) -> 
         else:
             notes.append("Denial reserve is empty, so nothing replaced it.")
     elif marble == "D":
-        if int(reserve.get("O") or 0) > 0:
-            orgasm = _take(reserve, "O", 1)
-            bag["O"] = int(bag.get("O") or 0) + orgasm
-            if _rules(state).get("high_ruin"):
+        orgasm = 0 if defer_orgasm else _give_orgasm(state)
+        if orgasm or defer_orgasm:
+            if _rules(state).get("high_ruin") and orgasm:
                 ruin = _take(reserve, "R", 1)
                 bag["R"] = int(bag.get("R") or 0) + ruin
                 notes.append(
@@ -125,14 +166,17 @@ def apply_outcome(state: dict, marble: str, *, force_continue: bool = False) -> 
             else:
                 denial = _take(reserve, "D", 1)
                 bag["D"] = int(bag.get("D") or 0) + denial
-                notes.append(
-                    f"Denial ended the session. Added {orgasm} orgasm and {denial} denial from reserve."
-                )
+                if orgasm:
+                    notes.append(
+                        f"Denial ended the session. An orgasm marble came back, and {denial} denial came from reserve."
+                    )
+                elif denial:
+                    notes.append(f"{denial} denial came from reserve.")
         else:
             ruin = _take(reserve, "R", 2)
             bag["R"] = int(bag.get("R") or 0) + ruin
             notes.append(
-                f"Denial ended the session. Orgasm reserve is empty, so {ruin} ruin marble"
+                f"Denial ended the session. No orgasm marble was left, so {ruin} ruin marble"
                 f"{'' if ruin == 1 else 's'} came in from reserve."
             )
         ended = not force_continue
@@ -148,6 +192,257 @@ def apply_outcome(state: dict, marble: str, *, force_continue: bool = False) -> 
         else:
             notes.append(f"Added {ruin} ruin and {denial} denial from reserve.")
     return ended, notes
+
+
+def _stack_list(state: dict) -> list[str]:
+    raw = state.get("stack")
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if item in ("R", "D", "O")]
+
+
+def _insert_near_top(stack: list[str], marble: str, rng: random.Random) -> None:
+    """Drop a returning marble into a random spot along the top of the pile."""
+    if not stack:
+        stack.append(marble)
+        return
+    depth = rng.randrange(min(3, len(stack) + 1))
+    stack.insert(len(stack) - depth, marble)
+
+
+def ensure_stack(state: dict, rng: random.Random | None = None) -> list[str]:
+    """Keep the ordered pile matched to the bag counts. New marbles land near the top."""
+    rng = rng or _RNG
+    stack = _stack_list(state)
+    bag = state.setdefault("bag", {"R": 0, "D": 0, "O": 0})
+    for key in ("R", "D", "O"):
+        bag[key] = int(bag.get(key) or 0)
+        while stack.count(key) > bag[key]:
+            for index in range(len(stack) - 1, -1, -1):
+                if stack[index] == key:
+                    stack.pop(index)
+                    break
+    for key in ("R", "D", "O"):
+        missing = bag[key] - stack.count(key)
+        for _ in range(max(0, missing)):
+            _insert_near_top(stack, key, rng)
+    state["stack"] = stack
+    state["raised"] = min(MAX_PULL, int(state.get("raised") or 0), len(stack))
+    return stack
+
+
+def _sync_bag_counts(state: dict) -> None:
+    stack = _stack_list(state)
+    bag = state.setdefault("bag", {"R": 0, "D": 0, "O": 0})
+    for key in ("R", "D", "O"):
+        bag[key] = stack.count(key)
+    state["stack"] = stack
+
+
+def _top_row(count: int, raised: int) -> list[int]:
+    """The marbles the magnet can reach: a full top row, or the ones set on top."""
+    if count <= 0:
+        return []
+    crowned = min(count, max(0, raised))
+    if crowned:
+        return list(range(count - crowned, count))
+    width = min(STACK_ROW, count)
+    return list(range(count - width, count))
+
+
+def _choose_pull_indexes(stack: list[str], count: int, rng: random.Random, raised: int) -> list[int]:
+    """Magnet grabs a random spot on the top row. A stronger pull takes the neighbors too."""
+    count = min(MAX_PULL, count, len(stack))
+    if count <= 0:
+        return []
+    row = _top_row(len(stack), raised)
+    if count <= len(row):
+        if count == len(row):
+            return list(row)
+        start = rng.randrange(len(row) - count + 1)
+        return row[start:start + count]
+    chosen = list(row)
+    under = list(range(max(0, row[0] - STACK_ROW), row[0]))
+    need = count - len(chosen)
+    if need >= len(under):
+        chosen.extend(under)
+    elif under:
+        start = rng.randrange(len(under) - need + 1)
+        chosen.extend(under[start:start + need])
+    return chosen[:count]
+
+
+def _hand_result(marbles: list[str]) -> str:
+    """A denial cancels an orgasm first, then a ruin. What remains is the result."""
+    ruins = marbles.count("R")
+    denials = marbles.count("D")
+    orgasms = marbles.count("O")
+    cancel_o = min(denials, orgasms)
+    orgasms -= cancel_o
+    denials -= cancel_o
+    ruins -= min(denials, ruins)
+    if orgasms > 0:
+        return "O"
+    if ruins > 0:
+        return "R"
+    return "D"
+
+
+def _pull_windows(stack: list[str], count: int, raised: int) -> list[list[int]]:
+    count = min(MAX_PULL, count, len(stack))
+    if count <= 0:
+        return []
+    row = _top_row(len(stack), raised)
+    if count <= len(row):
+        if count == len(row):
+            return [list(row)]
+        return [row[start:start + count] for start in range(len(row) - count + 1)]
+    under = list(range(max(0, row[0] - STACK_ROW), row[0]))
+    need = count - len(row)
+    if need >= len(under):
+        return [list(row) + under]
+    return [list(row) + under[start:start + need] for start in range(len(under) - need + 1)]
+
+
+def _odds_for_count(stack: list[str], count: int, raised: int) -> dict:
+    windows = _pull_windows(stack, count, raised)
+    tally = {"O": 0, "R": 0, "D": 0}
+    if not windows:
+        return {**tally, "count": 0}
+    for indexes in windows:
+        tally[_hand_result([stack[index] for index in indexes])] += 1
+    total = len(windows)
+    raw = [100 * tally[key] / total for key in ("O", "R", "D")]
+    whole = [int(value) for value in raw]
+    leftover = 100 - sum(whole)
+    order = sorted(range(3), key=lambda index: raw[index] - whole[index], reverse=True)
+    for index in order[:leftover]:
+        whole[index] += 1
+    return {key: whole[i] for i, key in enumerate(("O", "R", "D"))} | {"count": count}
+
+
+def pull_odds(state: dict) -> dict:
+    stack = _stack_list(state)
+    raised = int(state.get("raised") or 0)
+    pending = len(list(state.get("pending") or []))
+    all_count = min(MAX_PULL, pending, len(stack))
+    return {
+        "single": _odds_for_count(stack, 1 if stack else 0, raised),
+        "all": _odds_for_count(stack, all_count, raised),
+        "all_count": all_count,
+        "pending": pending,
+    }
+
+
+def _magnet_x(stack_len: int, raised: int, indexes: list[int]) -> float:
+    row = _top_row(stack_len, raised)
+    if not row:
+        return 0.5
+    spots = [row.index(index) for index in indexes if index in row]
+    if not spots:
+        return 0.5
+    mid = sum(spots) / len(spots)
+    if len(row) == 1:
+        return 0.5
+    return round(0.18 + 0.64 * (mid / (len(row) - 1)), 3)
+
+
+def arrange_stack(state: dict, action: str, marble: str = "", rng: random.Random | None = None) -> None:
+    rng = rng or _RNG
+    ensure_stack(state, rng)
+    stack = state["stack"]
+    kind = (action or "").strip().lower()
+    if kind == "shake":
+        rng.shuffle(stack)
+        state["raised"] = 0
+        state["stack"] = stack
+        return
+    if kind != "top":
+        raise ValueError("Unknown stack action")
+    if marble not in ("R", "D", "O"):
+        raise ValueError("Pick a ruin, denial, or orgasm marble")
+    if marble not in stack:
+        raise ValueError("That marble is not in the bag")
+    stack.append(stack.pop(stack.index(marble)))
+    state["stack"] = stack
+    state["raised"] = min(MAX_PULL, int(state.get("raised") or 0) + 1)
+
+
+def draw_magnet(state: dict, now: datetime, rng: random.Random | None = None, limit: int | None = None) -> dict:
+    """Pull up to three marbles from the top of the pile. Each one pays. Denials share orgasm returns."""
+    rng = rng or _RNG
+    ensure_stack(state, rng)
+    pending = list(state.get("pending") or [])
+    budget = min(MAX_PULL, len(pending), len(state["stack"]))
+    if limit is not None:
+        budget = min(budget, max(0, int(limit)))
+    if budget <= 0:
+        raise ValueError("Nothing is waiting to pull.")
+    reason = (pending.pop(0) or {}).get("reason") or "Pull"
+    for _ in range(budget - 1):
+        if pending:
+            pending.pop(0)
+    state["pending"] = pending
+    session = _session(state)
+    if not session.get("draws"):
+        session = {
+            "open": True,
+            "ended": False,
+            "bonus": False,
+            "penalty_left": 0,
+            "penalty": False,
+            "reason": reason,
+            "draws": [],
+        }
+        state["session"] = session
+    stack = state["stack"]
+    raised = int(state.get("raised") or 0)
+    indexes = _choose_pull_indexes(stack, budget, rng, raised)
+    marbles = [stack[index] for index in indexes]
+    magnet_x = _magnet_x(len(stack), raised, indexes)
+    for index in sorted(indexes, reverse=True):
+        stack.pop(index)
+    state["stack"] = stack
+    state["raised"] = 0
+    _sync_bag_counts(state)
+    notes: list[str] = []
+    ended = False
+    denials = 0
+    for marble in marbles:
+        one_ended, one_notes = apply_outcome(
+            state,
+            marble,
+            already_out=True,
+            defer_orgasm=marble == "D",
+        )
+        session.setdefault("draws", []).append({"marble": marble, "notes": one_notes, "at": _stamp(now)})
+        notes.extend(one_notes)
+        if marble == "D":
+            denials += 1
+        if one_ended:
+            ended = True
+    orgasm_notes = _return_pull_orgasms(state, denials)
+    notes.extend(orgasm_notes)
+    if orgasm_notes and session.get("draws"):
+        session["draws"][-1]["notes"] = list(session["draws"][-1].get("notes") or []) + orgasm_notes
+    ensure_stack(state, rng)
+    state["magnet"] = {"x": magnet_x, "count": len(marbles), "marbles": list(marbles)}
+    if ended:
+        session["open"] = False
+        session["ended"] = True
+        session["bonus"] = False
+        session["gambler_open"] = False
+        notes = notes + ["Session ended."]
+        _finish_session(state)
+    names = ", ".join(MARBLE_NAMES.get(item, item) for item in marbles)
+    _note(state, marbles[-1] if marbles else "", "swipe", notes, now)
+    return {
+        "marble": marbles[-1] if marbles else "",
+        "marbles": marbles,
+        "name": names,
+        "notes": notes,
+        "ended": ended,
+    }
 
 
 def _add_refill(state: dict, marble: str) -> list[str]:
@@ -502,6 +797,30 @@ def start_penalty(state: dict, now: datetime) -> None:
     )
 
 
+def draw_spent_pending(state: dict, now: datetime, rng: random.Random | None = None) -> dict:
+    """Draw one more marble by spending a queued pull while a session is already open."""
+    pending = list(state.get("pending") or [])
+    if not pending:
+        raise ValueError("Nothing is waiting to pull.")
+    if _bag_total(state) <= 0:
+        raise ValueError("The bag is empty.")
+    pending.pop(0)
+    state["pending"] = pending
+    marble = pick_marble(state, rng)
+    ended, notes = apply_outcome(state, marble)
+    session = _session(state)
+    session.setdefault("draws", []).append({"marble": marble, "notes": notes, "at": _stamp(now)})
+    if ended:
+        session["open"] = False
+        session["ended"] = True
+        session["bonus"] = False
+        session["gambler_open"] = False
+        notes = notes + ["Session ended."]
+        _finish_session(state)
+    _note(state, marble, "swipe", notes, now)
+    return {"marble": marble, "name": MARBLE_NAMES[marble], "notes": notes, "ended": ended}
+
+
 def queue_pull(state: dict, reason: str, now: datetime) -> None:
     pending = list(state.get("pending") or [])
     pending.append({"id": _stamp(now) + reason, "reason": reason, "at": _stamp(now)})
@@ -637,6 +956,7 @@ def _prepare(db: Session, row: RouletteCampaign, now: datetime) -> dict:
             # Keep the bag that was already played. New logs move marbles from here on.
             state["log_tie_from"] = _stamp(now)
             state["logged_from"] = state["log_tie_from"]
+        ensure_stack(state)
         logs = _logged_events(db, row.dynamic_id, state)
         advance(state, now, logs)
         row.state_json = _dump(state)
@@ -690,6 +1010,46 @@ def _log_pull_tally(db: Session, dynamic_id: str, start: datetime) -> dict:
     return tally
 
 
+def _mask_held_pull(state: dict, *, you_are_dominant: bool) -> tuple[dict, dict | None]:
+    """Hide a keyholder pull from the sub until Instructor ends or they skip it."""
+    raw = state.get("hold") if isinstance(state.get("hold"), dict) else None
+    hold_out = None
+    if you_are_dominant and raw and raw.get("hidden"):
+        marbles = [str(item) for item in (raw.get("marbles") or []) if str(item) in ("R", "D", "O")]
+        if not marbles and str(raw.get("marble") or "") in ("R", "D", "O"):
+            marbles = [str(raw.get("marble"))]
+        hold_out = {
+            "hidden": True,
+            "playing": bool(raw.get("playing")),
+            "marble": str(raw.get("marble") or (marbles[0] if marbles else "")),
+            "marbles": marbles,
+            "name": str(raw.get("name") or ""),
+        }
+    if not raw or not raw.get("hidden") or you_are_dominant:
+        return state, hold_out
+    before = raw.get("before") if isinstance(raw.get("before"), dict) else None
+    if not before:
+        return state, None
+    view = dict(state)
+    if isinstance(before.get("bag"), dict):
+        view["bag"] = before["bag"]
+    if isinstance(before.get("reserve"), dict):
+        view["reserve"] = before["reserve"]
+    if isinstance(before.get("removed"), dict):
+        view["removed"] = before["removed"]
+    if isinstance(before.get("pending"), list):
+        view["pending"] = before["pending"]
+    if isinstance(before.get("session"), dict):
+        view["session"] = before["session"]
+    if isinstance(before.get("stack"), list):
+        view["stack"] = before["stack"]
+    view["raised"] = int(before.get("raised") or 0)
+    view["magnet"] = None
+    history = list(state.get("history") or [])
+    view["history"] = history[: int(before.get("history_len") or 0)]
+    return view, None
+
+
 def _public(
     state: dict,
     *,
@@ -700,6 +1060,7 @@ def _public(
     db: Session | None = None,
     dynamic_id: str = "",
 ) -> dict:
+    state, hold_out = _mask_held_pull(state, you_are_dominant=you_are_dominant)
     bag = state["bag"]
     day = campaign_day(state, now)
     if day < 30:
@@ -718,6 +1079,7 @@ def _public(
         "enabled": enabled,
         "mode": mode,
         "you_are_dominant": you_are_dominant,
+        "hold": hold_out,
         "campaign_day": day,
         "started_on": _parse(state.get("campaign_started_at")).date().isoformat(),
         "dates": _campaign_dates(state),
@@ -727,6 +1089,9 @@ def _public(
         "days_until_soft": None if next_soft is None else max(0, next_soft - day),
         "days_until_reset": max(0, 90 - day),
         "bag": bag,
+        "stack": list(state.get("stack") or []),
+        "raised": int(state.get("raised") or 0),
+        "magnet": state.get("magnet") if isinstance(state.get("magnet"), dict) and isinstance(state.get("hold"), dict) else None,
         "reserve": state["reserve"],
         "caps": state["caps"],
         "probabilities": probs,
@@ -736,6 +1101,7 @@ def _public(
         "grant_rules": _grant_rules(state),
         "marbles": marbles,
         "pending_count": len(pending),
+        "pull_odds": pull_odds(state),
         "pending_reason": (pending[0].get("reason") if pending else "") or "",
         "can_draw": bool(enabled and can_draw(state)),
         "can_end": bool(
@@ -881,22 +1247,242 @@ def _mutate(db: Session, dynamic_id: str, you_are_dominant: bool, action) -> dic
         raise ValueError("Orgasm Roulette is off")
     state = _prepare(db, row, now)
     action(state, now)
+    ensure_stack(state)
     row.state_json = _dump(state)
     row.updated_at = now
     db.commit()
     return _public(state, enabled=True, mode=row.mode, you_are_dominant=you_are_dominant, now=now, db=db, dynamic_id=dynamic_id)
 
 
-def perform_draw(db: Session, dynamic_id: str, *, you_are_dominant: bool) -> dict:
+def perform_draw(
+    db: Session,
+    dynamic_id: str,
+    *,
+    you_are_dominant: bool,
+    earned: bool = False,
+    single: bool = False,
+) -> dict:
+    if not you_are_dominant:
+        raise ValueError("Only the keyholder can pull a marble.")
+
     def action(state, now):
-        if not can_draw(state):
-            raise ValueError("No pull is open. Complete a task tagged project.")
-        draw_marble(state, now)
+        hold = state.get("hold")
+        stacking = isinstance(hold, dict) and hold.get("hidden") and not hold.get("playing")
+        if isinstance(hold, dict) and hold.get("hidden") and hold.get("playing"):
+            raise ValueError("Finish or skip Instructor before another pull.")
+        held = 0
+        if stacking:
+            held = len([item for item in (hold.get("marbles") or []) if str(item) in ("R", "D", "O")])
+            if held >= MAX_PULL:
+                raise ValueError(f"This game already has {MAX_PULL} marbles.")
+        room = MAX_PULL - held
+        if earned and not state.get("pending") and not can_draw(state):
+            queue_pull(state, "Keyholder confirmed it was earned", now)
+        if stacking and state.get("pending"):
+            spend_pending = True
+        elif can_draw(state):
+            spend_pending = False
+        else:
+            raise ValueError("Nothing is waiting to pull.")
+        before = None
+        if not stacking:
+            before = {
+                "bag": copy.deepcopy(state.get("bag") or {}),
+                "reserve": copy.deepcopy(state.get("reserve") or {}),
+                "removed": copy.deepcopy(state.get("removed") or {}),
+                "pending": copy.deepcopy(state.get("pending") or []),
+                "stack": copy.deepcopy(state.get("stack") or []),
+                "raised": int(state.get("raised") or 0),
+                "session": copy.deepcopy(_session(state)),
+                "history_len": len(state.get("history") or []),
+            }
+        session_now = _session(state)
+        penalty = bool(session_now.get("open") and int(session_now.get("penalty_left") or 0) > 0)
+        mercy = bool(_rules(state).get("mercy") and state.get("mercy_armed") and not stacking)
+        if penalty or mercy or not state.get("pending"):
+            result = draw_spent_pending(state, now) if spend_pending else draw_marble(state, now)
+            drawn = [str(result.get("marble") or "")]
+            drawn = [item for item in drawn if item in ("R", "D", "O")]
+            if drawn:
+                state["magnet"] = {
+                    "x": round(0.14 + _RNG.random() * 0.72, 3),
+                    "count": len(drawn),
+                    "marbles": list(drawn),
+                }
+        else:
+            result = draw_magnet(state, now, limit=1 if single else room)
+            drawn = [item for item in (result.get("marbles") or []) if item in ("R", "D", "O")]
+        marble = drawn[-1] if drawn else str(result.get("marble") or "")
+        if you_are_dominant and drawn:
+            if stacking and isinstance(hold, dict):
+                marbles = [str(item) for item in (hold.get("marbles") or []) if str(item) in ("R", "D", "O")]
+                if not marbles and str(hold.get("marble") or "") in ("R", "D", "O"):
+                    marbles = [str(hold.get("marble"))]
+                marbles.extend(drawn)
+                hold["marbles"] = marbles[:MAX_PULL]
+                hold["marble"] = marbles[0]
+                hold["name"] = ", ".join(MARBLE_NAMES.get(item, item) for item in marbles)
+                state["hold"] = hold
+            else:
+                state["hold"] = {
+                    "hidden": True,
+                    "playing": False,
+                    "marble": marble,
+                    "marbles": drawn,
+                    "name": str(result.get("name") or ", ".join(MARBLE_NAMES.get(item, item) for item in drawn)),
+                    "before": before,
+                }
+        if (state.get("hold") or {}).get("hidden") and not (state.get("hold") or {}).get("playing"):
+            session = _session(state)
+            session["bonus"] = False
+            session["open"] = False
+            session["ended"] = True
+            session["gambler_open"] = False
 
     return _mutate(db, dynamic_id, you_are_dominant, action)
 
 
+def mark_hold_playing(db: Session, dynamic_id: str, *, you_are_dominant: bool) -> dict:
+    if not you_are_dominant:
+        raise ValueError("Only the keyholder can start this game")
+
+    def action(state, now):
+        hold = state.get("hold")
+        if isinstance(hold, dict) and hold.get("hidden"):
+            hold["playing"] = True
+            state["hold"] = hold
+
+    return _mutate(db, dynamic_id, you_are_dominant, action)
+
+
+def cancel_hold(db: Session, dynamic_id: str, *, you_are_dominant: bool) -> dict:
+    """Undo a hidden pull and put those marbles back."""
+    if not you_are_dominant:
+        raise ValueError("Only the keyholder can cancel this pull")
+
+    def action(state, now):
+        hold = state.get("hold")
+        if not isinstance(hold, dict):
+            raise ValueError("No pull is waiting")
+        before = hold.get("before") if isinstance(hold.get("before"), dict) else {}
+        if isinstance(before.get("bag"), dict):
+            state["bag"] = copy.deepcopy(before["bag"])
+        if isinstance(before.get("reserve"), dict):
+            state["reserve"] = copy.deepcopy(before["reserve"])
+        if isinstance(before.get("removed"), dict):
+            state["removed"] = copy.deepcopy(before["removed"])
+        if isinstance(before.get("pending"), list):
+            state["pending"] = copy.deepcopy(before["pending"])
+        if isinstance(before.get("session"), dict):
+            state["session"] = copy.deepcopy(before["session"])
+        if isinstance(before.get("stack"), list):
+            state["stack"] = copy.deepcopy(before["stack"])
+        if "raised" in before:
+            state["raised"] = int(before.get("raised") or 0)
+        history = list(state.get("history") or [])
+        state["history"] = history[: int(before.get("history_len") or 0)]
+        state.pop("hold", None)
+        state.pop("magnet", None)
+
+    return _mutate(db, dynamic_id, you_are_dominant, action)
+
+
+def forfeit_reward_marbles(db: Session, dynamic_id: str, *, you_are_dominant: bool) -> dict:
+    """Put held ruin and orgasm marbles back in the bag. Denials stay."""
+    if not you_are_dominant:
+        raise ValueError("Only the keyholder can put marbles back")
+
+    def action(state, now):
+        hold = state.get("hold")
+        if not isinstance(hold, dict) or hold.get("playing"):
+            raise ValueError("These marbles are already in play")
+        marbles = [str(item) for item in (hold.get("marbles") or []) if str(item) in ("R", "D", "O")]
+        bag = state.setdefault("bag", {"R": 0, "D": 0, "O": 0})
+        reserve = state.setdefault("reserve", {"R": 0, "D": 0, "O": 0})
+        removed = state.setdefault("removed", {"R": 0, "D": 0, "O": 0})
+        kept = []
+        for marble in marbles:
+            if marble == "D":
+                kept.append(marble)
+                continue
+            bag[marble] = int(bag.get(marble) or 0) + 1
+            if marble == "O":
+                removed["O"] = max(0, int(removed.get("O") or 0) - 1)
+            else:
+                reserve[marble] = max(0, int(reserve.get(marble) or 0) - 1)
+        state.pop("magnet", None)
+        if not kept:
+            state.pop("hold", None)
+            return
+        hold["marbles"] = kept
+        hold["marble"] = kept[0]
+        hold["name"] = ", ".join(MARBLE_NAMES.get(item, item) for item in kept)
+        state["hold"] = hold
+
+    return _mutate(db, dynamic_id, you_are_dominant, action)
+
+
+def release_hold(db: Session, dynamic_id: str, *, you_are_dominant: bool) -> dict:
+    if not you_are_dominant:
+        raise ValueError("Only the keyholder can show this pull")
+
+    def action(state, now):
+        state.pop("hold", None)
+
+    return _mutate(db, dynamic_id, you_are_dominant, action)
+
+
+def tap_out_hold(db: Session, dynamic_id: str) -> dict:
+    """Put the held marbles back, then add a denial from reserve when one is there."""
+
+    def action(state, now):
+        hold = state.get("hold")
+        if not isinstance(hold, dict):
+            raise ValueError("No marbles are held for this game")
+        before = hold.get("before") if isinstance(hold.get("before"), dict) else {}
+        if isinstance(before.get("bag"), dict):
+            state["bag"] = copy.deepcopy(before["bag"])
+        if isinstance(before.get("reserve"), dict):
+            state["reserve"] = copy.deepcopy(before["reserve"])
+        if isinstance(before.get("removed"), dict):
+            state["removed"] = copy.deepcopy(before["removed"])
+        if isinstance(before.get("pending"), list):
+            state["pending"] = copy.deepcopy(before["pending"])
+        if isinstance(before.get("session"), dict):
+            state["session"] = copy.deepcopy(before["session"])
+        if isinstance(before.get("stack"), list):
+            state["stack"] = copy.deepcopy(before["stack"])
+        if "raised" in before:
+            state["raised"] = int(before.get("raised") or 0)
+        history = list(state.get("history") or [])
+        state["history"] = history[: int(before.get("history_len") or 0)]
+        reserve = state.setdefault("reserve", {"R": 0, "D": 0, "O": 0})
+        bag = state.setdefault("bag", {"R": 0, "D": 0, "O": 0})
+        if int(reserve.get("D") or 0) > 0:
+            reserve["D"] = int(reserve.get("D") or 0) - 1
+            bag["D"] = int(bag.get("D") or 0) + 1
+        state.pop("hold", None)
+        state.pop("magnet", None)
+
+    return _mutate(db, dynamic_id, False, action)
+
+
+def reveal_hold(db: Session, dynamic_id: str) -> None:
+    """Show a concealed pull. Caller commits."""
+    row = _row(db, dynamic_id, create=False)
+    if row is None:
+        return
+    state = _loads(row.state_json)
+    if not isinstance(state.get("hold"), dict):
+        return
+    state.pop("hold", None)
+    row.state_json = _dump(state)
+    row.updated_at = datetime.utcnow()
+
+
 def perform_end(db: Session, dynamic_id: str, *, you_are_dominant: bool) -> dict:
+    if not you_are_dominant:
+        raise ValueError("Only the keyholder can end a pull.")
     return _mutate(db, dynamic_id, you_are_dominant, end_session)
 
 
@@ -1107,10 +1693,28 @@ def set_bag(
     state = _loads(row.state_json)
     chosen = "reserve-set" if focus == "reserve-set" else "reserve" if focus == "reserve" else "bag"
     _apply_manual_bag(state, bag, reserve, now, chosen)
+    ensure_stack(state)
     row.state_json = _dump(state)
     row.updated_at = now
     db.commit()
     return _public(state, enabled=bool(row.enabled), mode=row.mode, you_are_dominant=you_are_dominant, now=now, db=db, dynamic_id=dynamic_id)
+
+
+def arrange_bag_stack(
+    db: Session,
+    dynamic_id: str,
+    *,
+    you_are_dominant: bool,
+    action: str,
+    marble: str = "",
+) -> dict:
+    if not you_are_dominant:
+        raise ValueError("Only the keyholder can move the marbles.")
+
+    def edit(state, now):
+        arrange_stack(state, action, marble)
+
+    return _mutate(db, dynamic_id, you_are_dominant, edit)
 
 
 def approve_bag(db: Session, dynamic_id: str, *, you_are_dominant: bool) -> dict:
@@ -1421,6 +2025,10 @@ def note_tracking_entry(db: Session, dynamic_id: str, target: Membership, entry:
             if entry.id not in set(state.get("applied_entry_ids") or []):
                 _apply_logged(state, {"id": entry.id, "at": entry.occurred_at, "marble": marble})
                 changed = True
+                if marble in ("O", "R", "D") and target.role == PartnerRole.submissive:
+                    from .assistant_chat import open_pull_earned
+
+                    open_pull_earned(db, dynamic_id, entry_id=entry.id, marble=marble)
     if not changed:
         return
     row.state_json = _dump(state)

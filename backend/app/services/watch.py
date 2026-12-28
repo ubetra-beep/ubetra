@@ -651,13 +651,9 @@ def _sleep_block(
 ) -> dict:
     if not enabled:
         return {"enabled": False, "nights": []}
-    if is_dominant(caller):
-        subjects = [member for member in members if member.id != caller.id]
-    else:
-        subjects = [caller]
-    subjects = sorted(subjects, key=lambda member: member.display_name.lower())
+    subjects = sorted(members, key=lambda member: (member.id != caller.id, member.display_name.lower()))
     nights = []
-    since = datetime.utcnow() - timedelta(hours=36)
+    since = datetime.utcnow() - timedelta(days=7)
     for subject in subjects:
         recent = (
             db.query(SleepSession)
@@ -704,6 +700,11 @@ def _cycle_block(
     people = []
     ordered = sorted(members, key=lambda member: (member.id != caller.id, member.display_name.lower()))
     for member in ordered:
+        sex = ""
+        if getattr(member, "user", None) is not None:
+            sex = (getattr(member.user, "biological_sex", None) or "").strip().lower()
+        if sex != "female":
+            continue
         mine = [row for row in logs if row.subject_membership_id == member.id]
         summary = summarize_cycle(mine)
         today_row = next((row for row in mine if row.day == today), None)

@@ -19,73 +19,167 @@
     nondominant: "Nondominant",
     headOnly: "Head Only",
     shaftOnly: "Shaft Only",
+    fullStroke: "Full Stroke",
     overhandGrip: "Overhand Grip",
     bothHands: "Both Hands",
     handsOff: "Hands Off",
   };
+  const STYLE_CUES = {
+    dominant: "Use your dominant hand.",
+    nondominant: "Use your nondominant hand.",
+    headOnly: "Stroke only the head.",
+    shaftOnly: "Stroke only the shaft.",
+    fullStroke: "Full strokes.",
+    overhandGrip: "Stroke with the overhand grip.",
+    bothHands: "Use both of your hands.",
+  };
+  const STROKE_STYLES = Object.keys(STYLE_CUES);
   const TASK_GROUPS = [
-    {
-      id: "speed",
-      label: "Speed",
-      tasks: {
-        doubleStrokes: "Double Strokes",
-        halvedStrokes: "Halved Strokes",
-        teasingStrokes: "Teasing Strokes",
-        accelerationCycles: "Acceleration Cycles",
-        randomBeat: "Random Beats",
-        randomStrokeSpeed: "Random Stroke Speed",
-        redLightGreenLight: "Red Light Green Light",
-        clusterStrokes: "Cluster Strokes",
-        gripChallenge: "Grip Challenge",
-      },
-    },
     {
       id: "style",
       label: "Stroke Style",
       tasks: {
-        dominant: "Dominant",
-        nondominant: "Nondominant",
-        headOnly: "Head Only",
-        shaftOnly: "Shaft Only",
-        overhandGrip: "Overhand Grip",
-        bothHands: "Both Hands",
-        handsOff: "Hands Off",
+        shaftOnly: "Shaft only",
+        headOnly: "Head only",
+        fullStroke: "Full stroke",
       },
-    },
-    {
-      id: "cbt",
-      label: "Cock & Ball Torture",
-      tasks: {
-        bindCockBalls: "Bind Cock and Balls",
-        rubberBands: "Rubber Bands",
-        clothespins: "Clothespins",
-        headPalming: "Head Palming",
-        icyHot: "Icy Hot",
-        toothpaste: "Toothpaste",
-        ballSlaps: "Ball Slaps",
-        squeezeBalls: "Squeeze Balls",
-        breathPlay: "Breath Play",
-        scratching: "Scratching",
-        flicking: "Flicking",
-        cbtIce: "Ice cubes",
-      },
-    },
-    {
-      id: "cei",
-      label: "Cum Eating",
-      tasks: { precum: "Precum" },
     },
     {
       id: "anal",
       label: "Anal",
-      tasks: { buttplug: "Butt Plug" },
+      tasks: {
+        buttplug: "Butt plug",
+        wand: "Wand",
+        vibratorPlug: "Vibrator plug",
+      },
     },
     {
       id: "nipple",
       label: "Nipples",
-      tasks: { rubNipples: "Rub Nipples", nipplesAndStroke: "Nipples and Stroking" },
+      tasks: {
+        rubNipples: "Rub nipples only",
+        nipplesAndStroke: "Rub nipples while stroking",
+      },
+    },
+    {
+      id: "sm",
+      label: "S&M",
+      tasks: {
+        precum: "Precum eating (during play)",
+        cumEating: "Cum eating (after play)",
+        ropeBinding: "Rope binding",
+        pinNipples: "Clothespins, nipples",
+        pinTongue: "Clothespins, tongue",
+        pinBalls: "Clothespins, ball sack",
+        squeezeBalls: "Squeeze balls",
+        ballSlaps: "Tap/Slap balls",
+        breathPlay: "Hold breath",
+        cbtIce: "Ice balls",
+        ballGag: "Ball gag",
+        pushups: "Pushups",
+        jumpingJacks: "Jumping jacks",
+        squats: "Squats",
+        coldPlunge: "Cold plunge",
+        coldShower: "Cold shower",
+      },
+    },
+    {
+      id: "poses",
+      label: "Poses",
+      tasks: {
+        poseKneel: "Kneel",
+        poseAllFours: "All fours",
+        poseBentOver: "Bent over",
+        poseHandsHead: "Hands behind head",
+        posePresent: "Present",
+        poseFaceDown: "Face down, ass up",
+      },
     },
   ];
+  const STROKE_BEATS = new Set([
+    "doubleStrokes", "halvedStrokes", "teasingStrokes", "randomStrokeSpeed", "randomBeat",
+    "accelerationCycles", "clusterStrokes", "gripChallenge",
+    "dominant", "nondominant", "headOnly", "shaftOnly", "fullStroke", "overhandGrip", "bothHands",
+    "nipplesAndStroke",
+  ]);
+  const BEAT_ON_TASKS = new Set(["ballSlaps"]);
+  // Gear is set up once (button), then stays on while stroking continues.
+  const GEAR_TASKS = {
+    buttplug: { setup: "Get the butt plug and put it in.", button: "It's in", run: "Plug in. Keep stroking.", off: "You can take the plug out.", sec: 120 },
+    vibratorPlug: { setup: "Get the vibrator plug, put it in, turn it on.", button: "It's in", run: "Vibrator plug in. Keep stroking.", off: "You can take the plug out.", sec: 120 },
+    wand: { setup: "Get the wand and turn it on.", button: "It's on", run: "Wand on. Keep stroking.", off: "Wand off.", sec: 90 },
+    ropeBinding: { setup: "Get the rope and bind yourself.", button: "Bound", run: "Stay bound. Keep stroking.", off: "You can untie.", sec: 120 },
+    bindCockBalls: { setup: "Bind your cock and balls.", button: "Bound", run: "Stay bound. Keep stroking.", off: "You can untie.", sec: 120 },
+    rubberBands: { setup: "Add a rubber band.", button: "It's on", run: "Band on. Keep stroking.", off: "Band off.", sec: 60 },
+    clothespins: { setup: "Add a clothespin.", button: "Clipped", run: "Pin stays on. Keep stroking.", off: "Pin off.", sec: 60 },
+    pinNipples: { setup: "Put clothespins on your nipples.", button: "Clipped", run: "Pins stay on. Keep stroking.", off: "Pins off.", sec: 60 },
+    pinTongue: { setup: "Put a clothespin on your tongue.", button: "Clipped", run: "Pin stays on. Keep stroking.", off: "Pin off.", sec: 60 },
+    pinBalls: { setup: "Put clothespins on your ball sack.", button: "Clipped", run: "Pins stay on. Keep stroking.", off: "Pins off.", sec: 60 },
+    ballGag: { setup: "Put the ball gag in.", button: "It's in", run: "Gag in. Keep stroking.", off: "You can take the gag out.", sec: 120 },
+    icyHot: { setup: "Apply icy hot where it stings.", button: "Applied", run: "Feel it. Keep stroking.", off: "", sec: 60 },
+    toothpaste: { setup: "Toothpaste. You know where.", button: "Applied", run: "Feel it. Keep stroking.", off: "", sec: 60 },
+  };
+  // A break from stroking that needs setup first, then is timed.
+  const SETUP_BREAKS = {
+    cbtIce: { setup: "Get some ice.", button: "Got it", run: "Hold ice on your balls.", sec: 30 },
+    coldPlunge: { setup: "Get to the cold plunge.", button: "I'm in", run: "Cold plunge. Stay in." },
+    coldShower: { setup: "Get under a cold shower.", button: "I'm in", run: "Cold shower. Stay under." },
+  };
+  // A timed break from stroking with no buttons. Stroking resumes after.
+  const BREAKS = {
+    rubNipples: ["Rub your nipples. No stroking.", 30],
+    squeezeBalls: ["Squeeze your balls. Hold it.", 10],
+    ballSlaps: ["Tap and slap your balls to the beat.", 20],
+    precum: ["Taste your precum.", 10],
+    flicking: ["Flick the head.", 10],
+    headPalming: ["Palm the head. Hold pressure.", 15],
+    scratching: ["Scratch your chest, shoulders, or thighs.", 15],
+  };
+  // Done while stroking, with no buttons.
+  const WITH_STROKE = {
+    shaftOnly: 20,
+    headOnly: 20,
+    fullStroke: 20,
+    nipplesAndStroke: 30,
+    cumEating: 6,
+  };
+  const COUNT_TASKS = { pushups: "Pushups", jumpingJacks: "Jumping jacks", squats: "Squats" };
+  const POSE_IDS = new Set(["poseKneel", "poseAllFours", "poseBentOver", "poseHandsHead", "posePresent", "poseFaceDown"]);
+  function taskKind(id) {
+    if (GEAR_TASKS[id]) return "gear";
+    if (SETUP_BREAKS[id]) return "setup";
+    if (WITH_STROKE[id] || STROKE_BEATS.has(id)) return "stroke";
+    if (BREAKS[id] || POSE_IDS.has(id) || id === "breathPlay" || id === "handsOff") return "break";
+    return "count";
+  }
+  function taskNeedsSetup(id) {
+    const kind = taskKind(id);
+    return kind === "gear" || kind === "setup";
+  }
+  function taskBeatOn(id) {
+    const kind = taskKind(id);
+    return kind === "stroke" || kind === "gear" || BEAT_ON_TASKS.has(id);
+  }
+  function taskSetup(id) {
+    return GEAR_TASKS[id] || SETUP_BREAKS[id] || null;
+  }
+  function taskSeconds(id, config) {
+    if (id === "breathPlay") return Number(config.breath_sec || 20);
+    if (id === "coldPlunge") return coldSeconds(config, "cold_plunge_sec", "cold_plunge_min", 30);
+    if (id === "coldShower") return coldSeconds(config, "cold_shower_sec", "cold_shower_min", 60);
+    if (POSE_IDS.has(id)) return Number(config.pose_sec || 45);
+    if (id === "handsOff") return 15;
+    return GEAR_TASKS[id]?.sec || SETUP_BREAKS[id]?.sec || BREAKS[id]?.[1] || WITH_STROKE[id] || 0;
+  }
+  function clockText(sec) {
+    const left = Math.max(0, Math.round(sec));
+    return left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : `${left}s`;
+  }
+  const MARBLE_LOOK = {
+    R: { name: "Ruin", color: "#a855f7" },
+    D: { name: "Denial", color: "#d64545" },
+    O: { name: "Orgasm", color: "#f4f4f4" },
+  };
   const TASK_WEIGHT = {
     doubleStrokes: 15,
     halvedStrokes: 5,
@@ -104,9 +198,19 @@
     overhandGrip: 1,
     bothHands: 5,
     precum: 3,
+    cumEating: 1,
     buttplug: 3,
+    wand: 4,
+    vibratorPlug: 3,
     rubNipples: 5,
     nipplesAndStroke: 10,
+    fullStroke: 12,
+    ropeBinding: 2,
+    pinNipples: 3,
+    pinTongue: 2,
+    pinBalls: 3,
+    ballGag: 2,
+    smCustom: 2,
     ballSlaps: 4,
     squeezeBalls: 4,
     rubberBands: 2,
@@ -115,6 +219,17 @@
     toothpaste: 1,
     headPalming: 1,
     breathPlay: 1,
+    pushups: 3,
+    jumpingJacks: 3,
+    squats: 3,
+    coldPlunge: 1,
+    coldShower: 1,
+    poseKneel: 2,
+    poseAllFours: 2,
+    poseBentOver: 2,
+    poseHandsHead: 2,
+    posePresent: 2,
+    poseFaceDown: 2,
     scratching: 1,
     flicking: 1,
     cbtIce: 1,
@@ -138,6 +253,19 @@
     "Stop. Put it away.",
     "STOP! No cumming.",
   ];
+  const ORGASM_LINES = [
+    "Cum. Now.",
+    "Orgasm. Let it happen.",
+    "Come for me.",
+  ];
+  const EDGE_PUNISHMENTS = [
+    ["ballSlaps", "Ball slaps"],
+    ["squeezeBalls", "Squeeze"],
+    ["cbtIce", "Ice"],
+    ["pushups", "Pushups"],
+    ["flicking", "Flick the head"],
+    ["clothespins", "Clothespin"],
+  ];
   const HANDS_OFF_LINES = [
     "Let go.",
     "Hands off!",
@@ -148,11 +276,35 @@
   function clamp(n, lo, hi) {
     return Math.max(lo, Math.min(hi, n));
   }
+  function coldSeconds(cfg, secKey, minKey, fallback) {
+    const secs = Number(cfg && cfg[secKey]);
+    if (secs > 0) return secs;
+    const mins = Number(cfg && cfg[minKey]);
+    if (mins > 0) return mins * 60;
+    return fallback;
+  }
   function randInt(lo, hi) {
     return lo + Math.floor(Math.random() * (hi - lo + 1));
   }
   function pick(list) {
     return list[Math.floor(Math.random() * list.length)];
+  }
+  function orgasmPlan(marbles) {
+    const list = (marbles || []).map(String).filter((m) => m === "O" || m === "D" || m === "R");
+    if (!list.length) {
+      return { empty: true, denial: false, denials: 0, orgasms: 0, ruins: 0 };
+    }
+    const denials = list.filter((m) => m === "D").length;
+    if (list[0] === "D") {
+      return { empty: false, denial: true, denials, orgasms: 0, ruins: 0 };
+    }
+    return {
+      empty: false,
+      denial: false,
+      denials,
+      orgasms: list.filter((m) => m === "O").length,
+      ruins: list.filter((m) => m === "R").length,
+    };
   }
   function shuffle(list) {
     const next = list.slice();
@@ -163,11 +315,11 @@
     return next;
   }
   function loadHud(isDom) {
-    const base = { ticks: true, beatMeter: true, videoAudio: !isDom, statusOpen: true, zoom: false };
+    const base = { ticks: true, beatMeter: true, videoAudio: true, videoVolume: 0.7, statusOpen: true, zoom: false };
     try {
       const saved = JSON.parse(localStorage.getItem(HUD_KEY) || "{}");
       const merged = { ...base, ...saved };
-      if (isDom) merged.videoAudio = false;
+      if (merged.videoVolume == null || Number.isNaN(Number(merged.videoVolume))) merged.videoVolume = 0.7;
       return merged;
     } catch {
       return base;
@@ -319,7 +471,6 @@
     const red = !!live?.red_light;
     const lock = !!live?.lock_input;
     root.classList.toggle("instructor-paused", paused);
-    root.classList.toggle("instructor-locked", lock);
     let cover = stageWrap?.querySelector(".instructor-red-cover");
     if (red) {
       if (!cover && stageWrap) {
@@ -330,9 +481,14 @@
       cover?.remove();
     }
     if (videoEl) {
-      if (paused || red) videoEl.pause?.();
+      const ended = videoEl.tagName === "VIDEO" && videoEl.ended;
+      if (paused || red || ended) videoEl.pause?.();
       else if (videoEl.tagName === "VIDEO") videoEl.play?.().catch(() => {});
-      if (videoEl.tagName === "VIDEO") videoEl.muted = !hud.videoAudio || red;
+      if (videoEl.tagName === "VIDEO") {
+        const vol = clamp(Number(hud.videoVolume ?? (hud.videoAudio ? 0.7 : 0)), 0, 1);
+        videoEl.volume = vol;
+        videoEl.muted = red || vol <= 0;
+      }
     }
     return { paused, red, lock };
   }
@@ -348,10 +504,11 @@
     ]);
   }
 
-  function showOverlaySheet(host, { title, buttons }) {
+  function showOverlaySheet(host, { title, message, buttons }) {
     return new Promise((resolve) => {
       const sheet = el("div", { className: "instructor-sheet" }, [
         el("p", { className: "instructor-sheet-title" }, title),
+        ...(message ? [el("p", { className: "instructor-sheet-copy" }, message)] : []),
         ...buttons.map((btn) => el("button", {
           type: "button",
           className: btn.danger ? "danger-btn" : (btn.primary ? "primary-btn" : "ghost-btn"),
@@ -389,6 +546,8 @@
     const speedMin = Number(config.stroke_min || 0.25);
     const speedMax = Number(config.stroke_max || 4);
     const tasks = (config.tasks || []).filter((id) => TASK_WEIGHT[id] || STYLE_LABELS[id]);
+    if (String(config.sm_custom || "").trim() && !tasks.includes("smCustom")) tasks.push("smCustom");
+    if ((config.allow_milking || Number(config.opening_milk_sec) > 0) && !tasks.includes("wand")) tasks.push("wand");
 
     function mediaByKey(list) {
       const map = new Map();
@@ -408,15 +567,24 @@
     }
 
     let liveState = catalog.live || {};
-    if (opts.source === "live" && dismissedSessionId && dismissedSessionId === liveState.session_id) {
+    if (opts.rejoin) dismissedSessionId = "";
+    if (opts.source === "live" && !opts.rejoin && dismissedSessionId && dismissedSessionId === liveState.session_id) {
       overlayOpen = false;
       return;
     }
     if (opts.source !== "live") dismissedSessionId = "";
-    const joining = !isDom && !!liveState.session_id && !liveState.force_end;
+    const joining = !opts.control && !isDom && !!liveState.session_id && !liveState.force_end;
+    if (!isDom && !joining) {
+      overlayOpen = false;
+      showToast("A marble pull has to start this game.");
+      return;
+    }
     let session = null;
     let ownsSession = false;
-    if (!joining) {
+    if (opts.control) {
+      session = { id: liveState.session_id };
+      ownsSession = true;
+    } else if (!joining) {
       try {
         session = await api(`/dynamics/${dynamicId}/instructor/sessions`, {
           method: "POST",
@@ -444,6 +612,7 @@
     let holdSlide = false;
     let mediaIndex = Number(liveState.media_index || 0);
     let lastMediaSeq = Number(liveState.media_seq || 0);
+    let lastReplaySeq = Number(liveState.replay_seq || 0);
     let advanceSentSeq = -1;
     let lastLiveBeat = null;
     let lastEpoch = Number(liveState.beat_epoch_ms || 0);
@@ -466,6 +635,7 @@
       bound: false,
     };
     let cooldownUntil = 0;
+    let cooldownSent = null;
     let callCtl = null;
     let lastCamId = "";
     let setWantCamera = async () => {};
@@ -478,11 +648,44 @@
 
     const elapsedEl = el("span", { className: "instructor-stat-val" }, "0 min");
     const gripEl = el("span", { className: "instructor-stat-val" }, GRIP_LABELS[status.grip] || "Normal");
+    const gripMinus = el("button", { type: "button", className: "instructor-dom-btn", title: "Looser grip" }, "−");
+    const gripPlus = el("button", { type: "button", className: "instructor-dom-btn", title: "Tighter grip" }, "+");
     const styleEl = el("span", { className: "instructor-stat-val" }, STYLE_LABELS[status.style] || "Dominant");
     const extraStats = el("div", { className: "instructor-stat-extra" });
     const instructionText = el("div", { className: "instructor-instruction-text" }, "Get ready");
     const progress = el("div", { className: "instructor-progress-bar" });
-    const instruction = el("div", { className: "instructor-instruction" }, [instructionText, progress]);
+    const phaseClockIcon = el("span", { className: "instructor-clock-icon", "aria-hidden": "true" });
+    phaseClockIcon.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+    const phaseClockTime = el("span", { className: "instructor-clock-time" }, "0:00");
+    const phaseClockEl = el("div", { className: "instructor-clock hidden" }, [phaseClockIcon, phaseClockTime]);
+    const instruction = el("div", { className: "instructor-instruction" }, [phaseClockEl, instructionText, progress]);
+    let phaseClock = null;
+    let riderShowing = false;
+    function paintPhaseClock() {
+      if (!phaseClock || phaseClock.until <= Date.now() || (!isDom && riderShowing)) {
+        phaseClockEl.classList.add("hidden");
+        return;
+      }
+      const left = Math.max(0, Math.ceil((phaseClock.until - Date.now()) / 1000));
+      const mins = Math.floor(left / 60);
+      const secs = String(left % 60).padStart(2, "0");
+      phaseClockTime.textContent = `${mins}:${secs}`;
+      phaseClockEl.classList.toggle("is-edge", phaseClock.kind === "edge");
+      phaseClockEl.classList.toggle("is-cooldown", phaseClock.kind !== "edge");
+      phaseClockEl.classList.remove("hidden");
+    }
+    function armClock(until, kind) {
+      const token = (phaseClock?.token || 0) + 1;
+      phaseClock = { until, kind, token };
+      paintPhaseClock();
+      return token;
+    }
+    function clearClock(token) {
+      if (!phaseClock) return;
+      if (token != null && phaseClock.token !== token) return;
+      phaseClock = null;
+      paintPhaseClock();
+    }
     const stage = el("div", { className: "instructor-stage" });
     const stageWrap = el("div", { className: "instructor-stage-wrap" }, [stage]);
     if (testSession) {
@@ -493,6 +696,12 @@
       }, 25000);
     }
     const triggers = el("div", { className: "instructor-triggers" });
+    const edgeNowBtn = el("button", { type: "button", className: "instructor-edge", title: "I'm on the edge" }, ["I'm there", el("span", { className: "instructor-hotkey" }, "[e]")]);
+    const stopBtn = el("button", { type: "button", className: "instructor-stop", title: "Hands off" }, ["Stop", el("span", { className: "instructor-hotkey" }, "[s]")]);
+    const playDock = el("div", { className: "instructor-play-dock hidden" }, [edgeNowBtn, stopBtn]);
+    const tapBtn = el("button", { type: "button", className: "danger-btn instructor-tapout" }, "Tap out");
+    if (isDom || !(config.ending_marbles || []).length) tapBtn.classList.add("hidden");
+    tapBtn.addEventListener("click", () => { tapOut(); });
     const beatDots = el("div", { className: "instructor-beat-lane-flow" });
     const beatHit = el("div", { className: "instructor-beat-hit" });
     const beatLane = el("div", { className: "instructor-beat-lane" }, [beatDots, beatHit]);
@@ -525,11 +734,11 @@
     ]);
     if (isDom) subCamBox.classList.add("hidden");
 
-    const pauseBtn = el("button", { type: "button", className: "ghost-btn instructor-dom-btn hidden" }, "Pause");
     const redBtn = el("button", { type: "button", className: "ghost-btn instructor-dom-btn hidden" }, "Red light");
-    const lockBtn = el("button", { type: "button", className: "ghost-btn instructor-dom-btn hidden" }, "Lock");
     const endBtn = el("button", { type: "button", className: "ghost-btn instructor-dom-btn hidden" }, "End");
-    if (isDom) [pauseBtn, redBtn, lockBtn, endBtn].forEach((btn) => btn.classList.remove("hidden"));
+    const scriptNow = el("p", { className: "instructor-script-now" }, "");
+    if (isDom) [redBtn, endBtn].forEach((btn) => btn.classList.remove("hidden"));
+    redBtn.classList.add("is-toggle");
 
     const speedValEl = el("span", { className: "instructor-beat-speed" }, "1.00 /s");
     const nextBeatEl = el("span", { className: "instructor-beat-next" }, "next beat in —");
@@ -548,19 +757,30 @@
     ]);
     if (!isDom) beatCtl.classList.add("hidden");
 
-    const edgeSec = el("input", { type: "number", className: "instructor-cmd-sec", min: "0", step: "1", value: "0", title: "Countdown seconds (0 = none)" });
-    const ruinSec = el("input", { type: "number", className: "instructor-cmd-sec", min: "0", step: "1", value: "0", title: "Countdown seconds (0 = none)" });
+    function timeSlider(start) {
+      const input = el("input", { type: "range", min: "5", max: "40", step: "1", value: String(start) });
+      const label = el("span", {}, `${start}s`);
+      input.addEventListener("input", () => { label.textContent = `${input.value}s`; });
+      return { input, row: el("div", { className: "instructor-time" }, [input, label]) };
+    }
+    const endingMarbles = (config.ending_marbles || []).map(String);
+    const canRuin = endingMarbles.some((m) => m === "R" || m === "O");
+    const canOrgasm = endingMarbles.some((m) => m === "O");
+    const ruinTime = timeSlider(20);
+    const orgasmTime = timeSlider(20);
+    const edgeTime = timeSlider(20);
+    const denialTime = timeSlider(20);
     const ruinBtn = el("button", { type: "button", className: "instructor-ruin" }, ["Ruin", el("span", { className: "instructor-hotkey" }, "[r]")]);
+    const orgasmBtn = el("button", { type: "button", className: "instructor-orgasm" }, ["Orgasm", el("span", { className: "instructor-hotkey" }, "[o]")]);
+    const denialBtn = el("button", { type: "button", className: "instructor-denial" }, "Denial");
     const edgeBtn = el("button", { type: "button", className: "instructor-edge" }, ["Edge", el("span", { className: "instructor-hotkey" }, "[e]")]);
+    ruinBtn.disabled = !canRuin;
+    orgasmBtn.disabled = !canOrgasm;
     const persistent = el("div", { className: "instructor-persistent" }, isDom ? [
-      el("div", { className: "instructor-cmd" }, [
-        ruinBtn,
-        el("span", { className: "instructor-cmd-in" }, ["in", ruinSec, "sec"]),
-      ]),
-      el("div", { className: "instructor-cmd" }, [
-        edgeBtn,
-        el("span", { className: "instructor-cmd-in" }, ["in", edgeSec, "sec"]),
-      ]),
+      el("div", { className: "instructor-cmd" }, [ruinBtn, ruinTime.row]),
+      el("div", { className: "instructor-cmd" }, [orgasmBtn, orgasmTime.row]),
+      el("div", { className: "instructor-cmd" }, [denialBtn, denialTime.row]),
+      el("div", { className: "instructor-cmd" }, [edgeBtn, edgeTime.row]),
     ] : []);
 
     function paintStats() {
@@ -583,7 +803,7 @@
     }
 
     function syncBeatLane() {
-      if (beatLane.classList.contains("hidden")) return;
+      if (beatLane.classList.contains("hidden") || beatLane.classList.contains("is-quiet") || beatLane.classList.contains("is-held")) return;
       const laneW = beatLane.clientWidth || 1;
       const center = laneW / 2;
       const interval = audio.getIntervalMs();
@@ -637,29 +857,66 @@
       });
     }
 
+    function applyVideoAudio(video) {
+      if (!video || video.tagName !== "VIDEO") return;
+      const red = !!stageWrap.querySelector(".instructor-red-cover");
+      const vol = clamp(Number(hud.videoVolume ?? 0.7), 0, 1);
+      video.volume = vol;
+      video.muted = red || previewShrunk || vol <= 0;
+    }
     function setHudFlag(key, value) {
       hud[key] = value;
       saveHud(hud);
       audio.setHud(hud);
       beatLane.classList.toggle("hidden", !hud.beatMeter);
       const video = stage.querySelector("video");
-      if (video) video.muted = !hud.videoAudio || !!stageWrap.querySelector(".instructor-red-cover");
+      if (video) applyVideoAudio(video);
       root.classList.toggle("is-zoom", !!hud.zoom);
+      paintTransport();
     }
 
+    const gripRow = el("div", { className: "instructor-grip-row" }, [
+      el("span", { className: "instructor-stat-key" }, "Grip"),
+      gripEl,
+      gripMinus,
+      gripPlus,
+    ]);
     const statusBody = el("div", { className: "instructor-status-body" }, [
+      ...(isDom ? [gripRow] : []),
       el("div", { className: "instructor-stat-grid" }, [
         el("div", {}, [
           el("div", { className: "instructor-stat-line" }, [el("span", { className: "instructor-stat-key" }, "Elapsed Time:"), elapsedEl]),
-          el("div", { className: "instructor-stat-line" }, [el("span", { className: "instructor-stat-key" }, "Stroke Grip:"), gripEl]),
+          el("div", { className: "instructor-stat-line" }, isDom
+            ? [el("span", { className: "instructor-stat-key" }, "Stroke Grip:")]
+            : [el("span", { className: "instructor-stat-key" }, "Stroke Grip:"), gripEl]),
           el("div", { className: "instructor-stat-line" }, [el("span", { className: "instructor-stat-key" }, "Stroke Style:"), styleEl]),
           extraStats,
         ]),
       ]),
       el("div", { className: "instructor-toggles" }, [
-        switchRow("enableVideoAudio", "Mute Videos", !hud.videoAudio, (v) => setHudFlag("videoAudio", !v)),
+        el("label", { className: "instructor-volume" }, [
+          "Video volume",
+          el("input", {
+            type: "range",
+            min: "0",
+            max: "100",
+            step: "1",
+            value: String(Math.round((Number(hud.videoVolume) || 0) * 100)),
+            onInput: (event) => {
+              const vol = clamp(Number(event.target.value) / 100, 0, 1);
+              hud.videoVolume = vol;
+              hud.videoAudio = vol > 0;
+              saveHud(hud);
+              const video = stage.querySelector("video");
+              if (video) {
+                applyVideoAudio(video);
+                if (vol > 0) video.play?.().catch(() => {});
+              }
+            },
+          }),
+        ]),
       ]),
-      el("div", { className: "instructor-toggles" }, [
+      el("div", { className: "instructor-toggles instructor-quiet" }, [
         switchRow("enableTicks", "Metronome", hud.ticks, (v) => {
           setHudFlag("ticks", v);
           if (v) {
@@ -679,7 +936,8 @@
         camLabel,
         recLabel,
       ] : []),
-      el("div", { className: "instructor-dom-row" }, [pauseBtn, redBtn, lockBtn, endBtn]),
+      el("div", { className: "instructor-dom-row" }, [redBtn, endBtn]),
+      ...(isDom ? [scriptNow] : []),
     ]);
     if (!hud.statusOpen) statusBody.classList.add("hidden");
     const statusToggle = el("button", { type: "button", className: "instructor-brand" }, [
@@ -715,17 +973,23 @@
       const item = currentMedia();
       if (!item) return;
       const attachVideo = (video) => {
-        video.muted = previewShrunk || !hud.videoAudio || !!stageWrap.querySelector(".instructor-red-cover");
+        applyVideoAudio(video);
         video.loop = false;
+        video.autoplay = false;
+        video.removeAttribute("autoplay");
         video.removeAttribute("loop");
-        video.addEventListener("ended", () => requestAdvance("ended"));
+        video.addEventListener("ended", () => {
+          video.pause?.();
+          onNaturalEnd();
+        });
         stage.appendChild(video);
-        if (!root.classList.contains("instructor-paused")) video.play?.().catch(() => {});
+        const holding = !!(liveState.paused || root.classList.contains("instructor-paused"));
+        if (!holding) video.play?.().catch(() => {});
       };
       if (item.url && item.url.startsWith("vault:")) {
         const src = vaultBlob(item);
         if (isVideoItem(item) && src.startsWith("data:video")) {
-          const video = el("video", { className: "instructor-media", autoplay: "true", playsinline: "true" });
+          const video = el("video", { className: "instructor-media", playsinline: "true" });
           video.src = src;
           video.setAttribute("playsinline", "");
           video.playsInline = true;
@@ -738,7 +1002,7 @@
       const href = mediaSrc(item);
       if (!href) return;
       if (isVideoItem(item)) {
-        const video = el("video", { className: "instructor-media", autoplay: "true", playsinline: "true" });
+        const video = el("video", { className: "instructor-media", playsinline: "true" });
         video.src = href;
         video.setAttribute("playsinline", "");
         video.playsInline = true;
@@ -747,13 +1011,36 @@
         stage.appendChild(el("img", { className: "instructor-media", alt: item.name || "media", src: href }));
       }
     }
+    let endBusy = false;
+    let advanceHoldUntil = 0;
+    async function onNaturalEnd() {
+      if (endBusy || closed || !mediaUnlocked()) return;
+      if (root.classList.contains("instructor-paused") || liveState.paused) return;
+      endBusy = true;
+      try {
+        if (isDom && Number(liveState.media_loops || 0) > 0) {
+          const slide = Number(config.slide_duration || 10) * 1000;
+          await patchLive({ consume_loop: true, media_until: Date.now() + slide });
+          return;
+        }
+        await requestAdvance("ended");
+      } finally {
+        endBusy = false;
+      }
+    }
     async function requestAdvance(reason) {
       if (closed || !mediaUnlocked()) return;
-      if (reason !== "nav" && (holdSlide || root.classList.contains("instructor-paused"))) return;
-      if (advanceSentSeq === lastMediaSeq) return;
-      advanceSentSeq = lastMediaSeq;
-      const live = await patchLive({ advance_media: true });
-      if (!live) advanceSentSeq = -1;
+      if (reason !== "nav" && (holdSlide || root.classList.contains("instructor-paused") || liveState.paused)) return;
+      if (reason !== "nav" && Date.now() < advanceHoldUntil) return;
+      if (reason !== "nav" && advanceSentSeq === lastMediaSeq) return;
+      const sent = lastMediaSeq;
+      advanceSentSeq = sent;
+      const live = await patchLive({ advance_media: true, expect_seq: sent });
+      const moved = !!live && Number(live.media_seq || 0) !== sent;
+      if (!moved) {
+        advanceSentSeq = -1;
+        advanceHoldUntil = Date.now() + 1500;
+      }
     }
     async function requestPrev() {
       if (closed || !media.length || !mediaUnlocked()) return;
@@ -761,25 +1048,49 @@
       await patchLive({ media_index: idx });
     }
     function maybeAdvanceImage(live) {
-      if (!mediaUnlocked()) return;
+      if (!isDom || !mediaUnlocked()) return;
       const item = currentMedia();
       if (!item || isVideoItem(item)) return;
       const until = Number(live?.media_until || liveState.media_until || 0);
       if (!until || Date.now() <= until) return;
-      requestAdvance("until");
+      onNaturalEnd();
     }
 
-    const bookmarkBtn = el("button", { type: "button", className: "instructor-icon-btn", title: "Hold this slide" }, "🔖");
+    const bookmarkBtn = el("button", { type: "button", className: "instructor-icon-btn is-toggle", title: "Hold this slide" }, "🔖");
     bookmarkBtn.addEventListener("click", () => {
       holdSlide = !holdSlide;
       bookmarkBtn.classList.toggle("on", holdSlide);
+      bookmarkBtn.classList.toggle("is-on", holdSlide);
     });
+    const playBtn = el("button", { type: "button", className: "instructor-nav-btn is-toggle", title: "Play or pause media" }, "Play");
+    const loopBtn = el("button", { type: "button", className: "instructor-nav-btn is-toggle", title: "Loop this media" }, "Loop");
     const prevBtn = el("button", { type: "button", className: "instructor-nav-btn", title: "Previous" }, "⏮");
     const nextBtn = el("button", { type: "button", className: "instructor-nav-btn", title: "Next" }, "⏭");
+    function paintTransport() {
+      const playingMedia = !root.classList.contains("instructor-paused") && !liveState.paused;
+      playBtn.textContent = playingMedia ? "Pause" : "Play";
+      playBtn.classList.toggle("is-on", playingMedia);
+      const loops = Number(liveState.media_loops || 0);
+      loopBtn.textContent = loops ? `Loop ${loops}` : "Loop";
+      loopBtn.classList.toggle("is-on", loops > 0);
+      redBtn.classList.toggle("is-on", !!liveState.red_light);
+      zoomBtn.classList.toggle("is-on", !!hud.zoom);
+    }
+    playBtn.addEventListener("click", () => {
+      const pausing = !root.classList.contains("instructor-paused") && !liveState.paused;
+      const body = { paused: pausing };
+      if (!pausing) body.media_until = Date.now() + Number(config.slide_duration || 10) * 1000;
+      patchLive(body);
+    });
+    loopBtn.addEventListener("click", () => {
+      const next = Math.min(99, Number(liveState.media_loops || 0) + 1);
+      patchLive({ media_loops: next });
+    });
     prevBtn.addEventListener("click", () => requestPrev());
     nextBtn.addEventListener("click", () => requestAdvance("nav"));
     const zoomBtn = el("button", { type: "button", className: "instructor-icon-btn instructor-zoom-btn hidden", title: "Zoom stage" }, "Zoom");
     if (isDom) zoomBtn.classList.remove("hidden");
+    zoomBtn.classList.add("is-toggle");
     zoomBtn.addEventListener("click", () => setHudFlag("zoom", !hud.zoom));
     const exitBtn = el("button", { type: "button", className: "instructor-exit-btn", title: "Exit" }, "Exit");
     const fullBtn = el("button", { type: "button", className: "instructor-icon-btn", title: "Fullscreen" }, "⛶");
@@ -787,7 +1098,9 @@
       if (document.fullscreenElement) document.exitFullscreen?.();
       else root.requestFullscreen?.().catch(() => {});
     });
-    const nav = el("div", { className: "instructor-nav" }, [bookmarkBtn, prevBtn, nextBtn, zoomBtn, exitBtn, fullBtn]);
+    const nav = el("div", { className: "instructor-nav" }, isDom
+      ? [playBtn, loopBtn, prevBtn, nextBtn, bookmarkBtn, zoomBtn, exitBtn, fullBtn]
+      : [bookmarkBtn, exitBtn, fullBtn]);
     if (isDom) {
       statusBody.appendChild(persistent);
       statusBody.appendChild(beatCtl);
@@ -811,6 +1124,8 @@
       split,
       instruction,
       triggers,
+      playDock,
+      tapBtn,
       beatLane,
       ...(isDom ? [] : [beatCtl]),
       empty,
@@ -818,6 +1133,19 @@
     ]);
     document.body.appendChild(root);
     root.addEventListener("pointerdown", () => unlockInstructorAudio(), { passive: true });
+    root.addEventListener("click", (event) => {
+      const btn = event.target.closest?.("button");
+      if (!btn || !root.contains(btn)) return;
+      try { navigator.vibrate?.(15); } catch { /* ignore */ }
+      if (btn.classList.contains("is-toggle")) return;
+      btn.classList.remove("is-pulse");
+      void btn.offsetWidth;
+      btn.classList.add("is-pulse");
+    });
+    root.addEventListener("change", (event) => {
+      if (!event.target.closest?.(".instructor-switch")) return;
+      try { navigator.vibrate?.(15); } catch { /* ignore */ }
+    });
 
     audio.setPulse(() => {
       beatLane.classList.remove("tick");
@@ -846,10 +1174,168 @@
       status.style = id;
       paintStats();
     }
-    function setGrip(next) {
-      status.grip = clamp(next, 0, 6);
-      paintStats();
+    function allowedGrips() {
+      const raw = (config.grips || []).map(Number).filter((n) => n >= 0 && n <= 6);
+      return raw.length ? raw : [0, 1, 2, 3, 4, 5, 6];
     }
+    function setGrip(next) {
+      const allowed = allowedGrips();
+      const value = allowed.includes(Number(next)) ? Number(next) : allowed[0];
+      status.grip = value;
+      paintStats();
+      return value;
+    }
+    let freeStroke = false;
+    let edgeAwait = null;
+    let edgeOpen = false;
+    let holdingEdge = false;
+    let lastSpeedNudge = Date.now();
+    let lastGripNudge = Date.now();
+    let lastStyleNudge = Date.now();
+    let paceBaseline = (speedMin + speedMax) / 2;
+    let lastBaselineAt = Date.now();
+    function playPaused() {
+      return !!liveState.paused || root.classList.contains("instructor-paused");
+    }
+    function paintPlayDock() {
+      const show = !isDom && playing && !liveState.red_light && !playPaused() && !triggers.children.length
+        && !(commandBusy && root.classList.contains("is-quiet"));
+      playDock.classList.toggle("hidden", !show);
+      const off = handsAreOff();
+      edgeNowBtn.disabled = off || holdingEdge;
+      stopBtn.disabled = off;
+    }
+    function nudgeSpeed(next) {
+      const value = setSpeed(clamp(next, speedMin, Math.max(speedMin, speedMax)));
+      patchLive({ beat_speed: value });
+      return value;
+    }
+    function activeStrokeStyles() {
+      const checked = STROKE_STYLES.filter((id) => tasks.includes(id));
+      return checked.length ? checked : STROKE_STYLES.slice();
+    }
+    function paceWord() {
+      const speed = audio.getSpeed();
+      const mid = (speedMin + speedMax) / 2;
+      if (speed >= mid * 1.2) return "Faster.";
+      if (speed <= mid * 0.85) return "Slower.";
+      return "Steady pace.";
+    }
+    function playCue() {
+      const style = STYLE_CUES[status.style] || "Stroke.";
+      const grip = (GRIP_LABELS[status.grip] || "Normal").toLowerCase();
+      return `${paceWord()} ${style} Grip: ${grip}.`;
+    }
+    function freshSpeed() {
+      const slow = clamp(speedMin * 2, speedMin, speedMax);
+      const fast = clamp(speedMax / 1.4, speedMin, speedMax);
+      const lo = Math.min(slow, fast);
+      const hi = Math.max(slow, fast);
+      return lo + Math.random() * Math.max(0.05, hi - lo);
+    }
+    function resumeChanged() {
+      const pool = activeStrokeStyles().filter((id) => id !== status.style);
+      const style = pick(pool.length ? pool : activeStrokeStyles());
+      setStyle(style);
+      nudgeSpeed(freshSpeed());
+      setBeatQuiet(false);
+      freeStroke = true;
+      const now = Date.now();
+      lastSpeedNudge = now;
+      lastGripNudge = now;
+      lastStyleNudge = now;
+      return style;
+    }
+    function resumeStroke() {
+      resumeChanged();
+      notice(`Start stroking again. ${playCue()}`, 4000, true);
+    }
+    function tickPaceBaseline() {
+      if (Date.now() - lastBaselineAt < 60000) return;
+      lastBaselineAt = Date.now();
+      const span = Math.max(60000, endAt.t - started);
+      const t = clamp((Date.now() - started) / span, 0, 1);
+      paceBaseline = speedMin + (speedMax - speedMin) * t;
+    }
+    function biasedNudge() {
+      tickPaceBaseline();
+      const current = audio.getSpeed();
+      const adj = (paceBaseline - current) / Math.max(0.05, speedMax);
+      const weight = clamp(0.5 * (1 + adj), 0.08, 0.92);
+      const decrease = Math.random() >= weight;
+      nudgeSpeed(current * (decrease ? 0.9 : 1.1));
+    }
+    function handsAreOff() {
+      return status.style === "handsOff" && root.classList.contains("is-quiet");
+    }
+    async function recover(my, line, ms) {
+      cooldownUntil = Date.now() + ms;
+      freeStroke = false;
+      return runFor(line, ms, my, { silence: true, style: "handsOff" });
+    }
+    async function forcedEdge() {
+      if (isDom || !playing || closed || liveState.red_light || playPaused() || handsAreOff() || edgeOpen || holdingEdge) return;
+      const my = ++gen;
+      edgeOpen = true;
+      edgeAwait = null;
+      commandBusy = false;
+      freeStroke = false;
+      if (actionTimer) clearTimeout(actionTimer);
+      setTriggers([]);
+      status.edges += 1;
+      paintStats();
+      setSpeed(speedMax);
+      try {
+        const outcome = await stayOnEdge(my);
+        if (cancelled(my) || outcome === "cancel") return;
+        if (outcome === "bail") await edgeFailCooldown(my);
+        else {
+          await dareTouch(my);
+          if (cancelled(my)) return;
+          resumeStroke();
+          if (playing) scheduleAction();
+        }
+      } finally {
+        edgeOpen = false;
+        paintPlayDock();
+      }
+    }
+    async function forcedStop() {
+      if (isDom || !playing || closed || liveState.red_light || playPaused() || handsAreOff()) return;
+      const my = ++gen;
+      edgeAwait = null;
+      edgeOpen = false;
+      commandBusy = false;
+      freeStroke = false;
+      if (actionTimer) clearTimeout(actionTimer);
+      setTriggers([]);
+      const ms = Math.max(8000, Math.min(Number(config.edge_cooldown || 10) * 1000, 20000));
+      const ok = await recover(my, "Don't you dare touch.", ms);
+      if (!ok || cancelled(my)) return;
+      resumeStroke();
+      if (playing) scheduleAction();
+    }
+    function onEdgePressed() {
+      if (isDom || !playing || closed || liveState.red_light || playPaused() || handsAreOff()) return;
+      if (edgeAwait) {
+        const fn = edgeAwait;
+        edgeAwait = null;
+        fn();
+        return;
+      }
+      if (edgeOpen || holdingEdge) return;
+      forcedEdge();
+    }
+    edgeNowBtn.addEventListener("click", () => onEdgePressed());
+    stopBtn.addEventListener("click", () => { forcedStop(); });
+    function stepGrip(dir) {
+      const allowed = allowedGrips();
+      const idx = Math.max(0, allowed.indexOf(status.grip));
+      const next = setGrip(allowed[(idx + dir + allowed.length) % allowed.length]);
+      patchLive({ grip: next });
+    }
+    gripMinus.addEventListener("click", () => stepGrip(-1));
+    gripPlus.addEventListener("click", () => stepGrip(1));
     function mediaEl() {
       return stage.querySelector("video, img");
     }
@@ -860,9 +1346,29 @@
         btn.addEventListener("click", () => item.onClick());
         triggers.appendChild(btn);
       });
+      paintPlayDock();
     }
-    function notice(text, durationMs) {
+    let lastScriptSent = "";
+    function publishScript(text, stroke) {
+      if (isDom) return;
+      const body = {};
+      if (text != null) {
+        const line = String(text).replace(/\s+\d+s$/, "").trim();
+        if (line && line !== lastScriptSent) {
+          lastScriptSent = line;
+          body.script_text = line.slice(0, 160);
+        }
+      }
+      if (typeof stroke === "boolean") body.script_stroke = stroke;
+      if (!Object.keys(body).length) return;
+      api(`/dynamics/${dynamicId}/instructor/live`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }).catch(() => {});
+    }
+    function notice(text, durationMs, stroke) {
       instructionText.textContent = text;
+      publishScript(text, stroke);
       progress.style.transition = "none";
       progress.style.width = durationMs > 0 ? "100%" : "0";
       void progress.offsetWidth;
@@ -876,40 +1382,108 @@
     }
     function sleep(ms, my) {
       return new Promise((resolve) => {
-        const t = setTimeout(() => resolve(!cancelled(my)), ms);
-        if (cancelled(my)) {
-          clearTimeout(t);
-          resolve(false);
-        }
+        let left = ms;
+        const step = () => {
+          if (cancelled(my)) {
+            resolve(false);
+            return;
+          }
+          if (liveState.red_light || (!isDom && liveState.paused)) {
+            setTimeout(step, 200);
+            return;
+          }
+          if (left <= 0) {
+            resolve(true);
+            return;
+          }
+          const slice = Math.min(200, left);
+          left -= slice;
+          setTimeout(step, slice);
+        };
+        step();
       });
+    }
+    function setBeatQuiet(on) {
+      root.classList.toggle("is-quiet", !!on);
+      const hold = !!on || !!liveState.red_light;
+      audio.mute(hold);
+      beatLane.classList.toggle("is-quiet", hold);
+      beatLane.classList.toggle("hidden", !!liveState.red_light || !hud.beatMeter);
     }
     async function runFor(text, ms, my, extras = {}) {
       notice(text, ms);
       if (extras.speed != null) setSpeed(extras.speed);
       if (extras.style) setStyle(extras.style);
       if (extras.grip != null) setGrip(extras.grip);
-      if (extras.silence) audio.mute(true);
+      const clockToken = (extras.silence || extras.clock) ? armClock(Date.now() + ms, extras.clock || "cooldown") : null;
+      if (extras.silence) setBeatQuiet(true);
       const ok = await sleep(ms, my);
-      if (extras.silence && hud.ticks) audio.mute(false);
+      if (extras.silence && ok) setBeatQuiet(false);
+      if (clockToken != null) clearClock(clockToken);
       return ok;
     }
+    async function countdown(text, ms, my, stop, kind = "edge") {
+      if (!(ms > 0) || cancelled(my)) return !cancelled(my);
+      const end = Date.now() + ms;
+      const clockToken = armClock(end, kind);
+      progress.style.transition = "none";
+      progress.style.width = "100%";
+      void progress.offsetWidth;
+      progress.style.transition = `width ${ms}ms linear`;
+      progress.style.width = "0";
+      while (!cancelled(my) && !(stop && stop()) && Date.now() < end) {
+        const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+        instructionText.textContent = riderShowing ? text : `${text} ${left}s`;
+        await sleep(200, my);
+      }
+      clearClock(clockToken);
+      return !cancelled(my) && !(stop && stop());
+    }
     function waitFor(text, label) {
+      const my = gen;
       return new Promise((resolve) => {
         notice(text, 0);
+        let done = false;
+        const finish = (value) => {
+          if (done) return;
+          done = true;
+          if (value) setTriggers([]);
+          resolve(!!value);
+        };
         setTriggers([{
           label: label || "Done",
           primary: true,
-          onClick: () => {
-            setTriggers([]);
-            resolve(true);
-          },
+          onClick: () => finish(true),
         }]);
+        const poll = () => {
+          if (done) return;
+          if (my !== gen || closed) {
+            finish(false);
+            return;
+          }
+          setTimeout(poll, 200);
+        };
+        setTimeout(poll, 200);
       });
     }
 
-    async function doTask(id, my) {
-      const dur = () => randInt(5, 30) * 1000;
+    async function doTask(id, my, overrideMs = 0, setupDone = false) {
+      const dur = () => overrideMs || randInt(5, 30) * 1000;
+      const timed = () => overrideMs || taskSeconds(id, config) * 1000;
       const base = audio.getSpeed();
+      const setup = taskSetup(id);
+      if (setup && !setupDone) {
+        freeStroke = false;
+        publishScript(null, false);
+        setBeatQuiet(true);
+        const ready = await waitFor(setup.setup, setup.button);
+        if (!ready || cancelled(my)) return;
+      }
+      const quietTask = !taskBeatOn(id);
+      freeStroke = false;
+      publishScript(null, !quietTask);
+      setBeatQuiet(quietTask);
+      try {
       if (id === "doubleStrokes") {
         await runFor("Double your stroke speed!", dur(), my, { speed: base * 2 });
         if (!cancelled(my)) setSpeed(base);
@@ -943,6 +1517,8 @@
       if (id === "redLightGreenLight") {
         await runFor("Red light. Hands off.", randInt(4, 10) * 1000, my, { silence: true, style: "handsOff" });
         if (cancelled(my)) return;
+        setBeatQuiet(false);
+        publishScript(null, true);
         await runFor("Green light. Stroke.", randInt(6, 14) * 1000, my, { style: config.default_style || "dominant" });
         return;
       }
@@ -952,52 +1528,87 @@
         return;
       }
       if (id === "gripChallenge") {
-        await runFor("Grip challenge. Squeeze tighter.", dur(), my, { grip: 6 });
-        if (!cancelled(my) && config.grip_adjustments) setGrip(config.initial_grip ?? 3);
+        const tight = allowedGrips().slice().sort((a, b) => a - b).pop();
+        await runFor("Grip challenge. Squeeze tighter.", dur(), my, { grip: tight });
+        if (!cancelled(my)) setGrip(config.initial_grip ?? allowedGrips()[0]);
         return;
       }
       if (id === "handsOff") {
-        await runFor(pick(HANDS_OFF_LINES), randInt(8, 18) * 1000, my, { silence: true, style: "handsOff" });
+        await runFor(pick(HANDS_OFF_LINES), overrideMs || randInt(8, 18) * 1000, my, { silence: true, style: "handsOff" });
         if (!cancelled(my)) setStyle(config.default_style || "dominant");
         return;
       }
       if (STYLE_LABELS[id]) {
-        await runFor(`Stroke style: ${STYLE_LABELS[id]}`, dur(), my, { style: id });
+        await runFor(`Stroke style: ${STYLE_LABELS[id]}`, overrideMs || taskSeconds(id, config) * 1000 || dur(), my, { style: id });
+        if (!cancelled(my) && overrideMs) setStyle(config.default_style || "dominant");
         return;
       }
-      const waits = {
-        bindCockBalls: ["Bind cock and balls.", "Bound"],
-        rubberBands: ["Add a rubber band.", "On"],
-        clothespins: ["Add a clothespin.", "Clipped"],
-        headPalming: ["Palm the head. Hold pressure.", "Done"],
-        icyHot: ["Apply icy hot where it stings.", "Applied"],
-        toothpaste: ["Toothpaste. You know where.", "Applied"],
-        ballSlaps: ["Slap your balls to the beat.", "Done"],
-        squeezeBalls: ["Squeeze your balls.", "Done"],
-        breathPlay: ["Hold your breath.", "Breathe"],
-        scratching: ["Scratch chest, shoulders, or thighs.", "Done"],
-        flicking: ["Flick the head.", "Done"],
-        cbtIce: ["Ice cubes. Hold them against your balls.", "Done"],
-        precum: ["Taste precum. Stay ready.", "Ready"],
-        buttplug: [status.plug ? "Remove the plug." : "Insert the butt plug.", "In"],
-        rubNipples: ["Rub your nipples.", "Done"],
-        nipplesAndStroke: ["Nipples and stroking together.", "Done"],
-      };
-      const spec = waits[id];
-      if (spec) {
-        await waitFor(spec[0], spec[1]);
-        if (id === "buttplug") status.plug = !status.plug;
+      if (id === "nipplesAndStroke") {
+        await runFor("Rub your nipples while you stroke.", timed(), my);
+        return;
+      }
+      if (id === "cumEating") {
+        await runFor("When this ends, you eat it.", timed() || 6000, my);
+        return;
+      }
+      if (GEAR_TASKS[id]) {
+        const gear = GEAR_TASKS[id];
+        if (id === "buttplug" || id === "vibratorPlug") status.plug = true;
         if (id === "rubberBands") status.bands += 1;
         if (id === "clothespins") status.pins += 1;
         if (id === "bindCockBalls") status.bound = true;
         paintStats();
-        setTriggers(playing ? [] : startTriggers());
+        await runFor(gear.run, timed(), my);
+        if (cancelled(my)) return;
+        if (id === "buttplug" || id === "vibratorPlug") status.plug = false;
+        if (id === "bindCockBalls") status.bound = false;
+        paintStats();
+        if (gear.off) notice(gear.off, 4000);
+        return;
+      }
+      if (SETUP_BREAKS[id]) {
+        await runFor(SETUP_BREAKS[id].run, timed(), my, { silence: true });
+        return;
+      }
+      if (id === "breathPlay") {
+        await runFor("Hold your breath.", timed(), my, { silence: true });
+        if (!cancelled(my)) notice("Breathe.", 2000);
+        return;
+      }
+      if (BREAKS[id]) {
+        await runFor(BREAKS[id][0], timed(), my, BEAT_ON_TASKS.has(id) ? {} : { silence: true });
+        return;
+      }
+      const poses = {
+        poseKneel: "Kneel",
+        poseAllFours: "All fours",
+        poseBentOver: "Bent over",
+        poseHandsHead: "Hands behind your head",
+        posePresent: "Present",
+        poseFaceDown: "Face down, ass up",
+      };
+      if (poses[id]) {
+        await runFor(`${poses[id]}. Hold still.`, timed(), my, { silence: true });
+        return;
+      }
+      if (COUNT_TASKS[id]) {
+        const reps = Number(config.exercise_reps || 20);
+        await waitFor(`${reps} ${COUNT_TASKS[id]}.`, "Done");
+        return;
+      }
+      const custom = id === "smCustom" ? String(config.sm_custom || "").trim() : "";
+      if (custom) await waitFor(custom, "Done");
+      } finally {
+        if (quietTask && !cancelled(my)) {
+          setBeatQuiet(false);
+          if (playing && !liveState.red_light) notice(playCue(), 0);
+        }
       }
     }
 
     function pickTaskId() {
-      const pool = tasks.filter((id) => TASK_WEIGHT[id] || STYLE_LABELS[id] || true);
-      if (!pool.length) return "randomStrokeSpeed";
+      const pool = tasks.filter((id) => id !== "cumEating");
+      if (!pool.length) return "fullStroke";
       const weighted = [];
       pool.forEach((id) => {
         const w = TASK_WEIGHT[id] || 2;
@@ -1006,22 +1617,31 @@
       return pick(weighted);
     }
 
+    function beltHoldsSub() {
+      const belt = liveState.belt;
+      if (!belt) return false;
+      return belt.hold === "start" || belt.phase === "wait" || belt.phase === "drop";
+    }
     async function fireTask() {
-      if (isDom || !playing || closed || commandBusy) return;
+      if (isDom || !playing || closed || commandBusy || liveState.red_light || beltHoldsSub()) return;
       if (Date.now() < cooldownUntil) return;
       if (Math.random() * 100 < Number(config.edge_frequency || 0)) {
         beginEdge();
         return;
       }
       const my = ++gen;
+      freeStroke = false;
       setTriggers([]);
       await doTask(pickTaskId(), my);
-      if (!cancelled(my) && playing) scheduleAction();
+      if (!cancelled(my) && playing) {
+        freeStroke = true;
+        scheduleAction();
+      }
     }
 
     function scheduleAction() {
       if (actionTimer) clearTimeout(actionTimer);
-      if (isDom || !actionSec) return;
+      if (isDom || !actionSec || liveState.red_light || commandBusy || beltHoldsSub()) return;
       actionTimer = setTimeout(fireTask, actionSec * 1000);
     }
 
@@ -1029,37 +1649,136 @@
       return Date.now() < cooldownUntil;
     }
 
+    function stopMedia() {
+      stage.querySelectorAll("video").forEach((video) => {
+        video.pause?.();
+        video.muted = true;
+      });
+      audio.mute(true);
+    }
+    function smPool() {
+      const group = TASK_GROUPS.find((item) => item.id === "sm");
+      const ids = new Set(Object.keys(group?.tasks || {}));
+      const pool = (config.tasks || []).filter((id) => ids.has(id));
+      if (String(config.sm_custom || "").trim()) pool.push("smCustom");
+      return pool;
+    }
+    function holdMs() {
+      const n = Number(config.edge_hold_sec);
+      return (Number.isFinite(n) ? n : 10) * 1000;
+    }
+    function restMs() {
+      return Number(config.edge_cooldown || 10) * 1000;
+    }
+    async function dareTouch(my) {
+      const ms = restMs();
+      cooldownUntil = Date.now() + Math.max(ms, 0);
+      await runFor("Don't you dare touch.", Math.max(ms, 1000), my, { silence: true, style: "handsOff" });
+    }
+    async function restHandsOff(my) {
+      const ms = restMs();
+      cooldownUntil = Date.now() + Math.max(ms, 0);
+      await runFor("Rest. Hands off.", Math.max(ms, 1000), my, { silence: true, style: "handsOff" });
+    }
+    async function cantHold(my) {
+      const pool = smPool();
+      if (!pool.length) {
+        await restHandsOff(my);
+        return;
+      }
+      cooldownUntil = Date.now() + 60 * 60 * 1000;
+      await doTask(pick(pool), my);
+      if (cancelled(my)) return;
+      await waitFor("Resume when you're ready.", "Resume");
+      cooldownUntil = Date.now();
+    }
+    async function stayOnEdge(my) {
+      let bailed = false;
+      holdingEdge = true;
+      paintPlayDock();
+      setTriggers([{
+        label: "I can't hold it",
+        onClick: () => { bailed = true; },
+      }]);
+      const ms = holdMs();
+      cooldownUntil = Date.now() + ms;
+      try {
+        const held = await countdown("Stay there. Don't cum.", ms, my, () => bailed);
+        setTriggers([]);
+        if (cancelled(my)) return "cancel";
+        return held ? "held" : "bail";
+      } finally {
+        holdingEdge = false;
+        paintPlayDock();
+      }
+    }
+    async function edgePunishment(my) {
+      const pool = smPool();
+      if (!pool.length) {
+        await runFor("Too late. Hands off.", Number(config.edge_cooldown || 10) * 1000, my, { silence: true, style: "handsOff" });
+        return;
+      }
+      notice("Too late.", 1200);
+      await doTask(pick(pool), my);
+    }
     async function beginEdge() {
       if (isDom || inCooldown() || closed) return;
       const my = ++gen;
+      freeStroke = false;
+      const line = pick(EDGE_LINES);
       setSpeed(speedMax);
-      notice(pick(EDGE_LINES), 0);
+      let settled = false;
+      const limit = Number(config.edge_limit_sec || 0);
+      const deadline = limit > 0 ? Date.now() + limit * 1000 : 0;
+      async function resumeAfter() {
+        if (cancelled(my)) return;
+        edgeAwait = null;
+        resumeStroke();
+        if (playing) scheduleAction();
+      }
+      const madeIt = async () => {
+        if (settled || cancelled(my)) return;
+        settled = true;
+        edgeAwait = null;
+        status.edges += 1;
+        paintStats();
+        const outcome = await stayOnEdge(my);
+        if (cancelled(my) || outcome === "cancel") return;
+        if (outcome === "bail") await edgeFailCooldown(my);
+        else await dareTouch(my);
+        await resumeAfter();
+      };
+      const rest = async () => {
+        if (settled || cancelled(my)) return;
+        settled = true;
+        edgeAwait = null;
+        setTriggers([]);
+        await edgeFailCooldown(my);
+      };
+      edgeAwait = () => { madeIt(); };
       setTriggers([
-        {
-          label: "I'm there",
-          primary: true,
-          onClick: async () => {
-            if (cancelled(my)) return;
-            status.edges += 1;
-            paintStats();
-            cooldownUntil = Date.now() + Number(config.edge_cooldown || 10) * 1000;
-            setTriggers([]);
-            await runFor(pick(HANDS_OFF_LINES), Number(config.edge_cooldown || 10) * 1000, my, { silence: true, style: "handsOff" });
-            if (!cancelled(my)) {
-              setStyle(config.default_style || "dominant");
-              setSpeed((speedMin + speedMax) / 2);
-              scheduleAction();
-            }
-          },
-        },
-        {
-          label: "I can't",
-          onClick: () => {
-            setSpeed((speedMin + speedMax) / 2);
-            scheduleAction();
-          },
-        },
+        { label: "I'm there", primary: true, onClick: madeIt },
+        { label: "I can't hold it", onClick: rest },
       ]);
+      if (!deadline) {
+        notice(line, 0);
+        return;
+      }
+      const edgeToken = armClock(deadline, "edge");
+      while (!settled && !cancelled(my) && Date.now() < deadline) {
+        const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        notice(riderShowing ? line : `${line} ${left}s`, 0);
+        await sleep(200, my);
+      }
+      if (!settled) clearClock(edgeToken);
+      if (settled || cancelled(my)) {
+        if (cancelled(my)) edgeAwait = null;
+        return;
+      }
+      settled = true;
+      edgeAwait = null;
+      setTriggers([]);
+      await edgeFailCooldown(my);
     }
 
     async function beginRuin(accidental) {
@@ -1083,81 +1802,453 @@
       }]);
     }
 
+    async function edgeFailCooldown(my) {
+      const cd = Math.max(5, Number(config.edge_cooldown || 10)) * 1000;
+      cooldownUntil = Date.now() + cd;
+      notice("Hands off.", 0);
+      await runFor("Hands off.", cd, my, { silence: true, style: "handsOff", clock: "cooldown" });
+      if (cancelled(my)) return;
+      await patchLive({
+        command_failed: true,
+        reason: "edge",
+        at_ms: Date.now(),
+        message: "Edge cooldown ended.",
+      });
+      const until = Date.now() + 20000;
+      while (!cancelled(my) && Date.now() < until) {
+        const cmd = liveState.command;
+        if (cmd && cmd.type === "task" && cmd.id && cmd.id !== lastCommandId) {
+          commandBusy = false;
+          await handleDomCommand(cmd);
+          return;
+        }
+        if ((liveState.script_text || "") === "Resume.") break;
+        await sleep(300, my);
+      }
+      if (!cancelled(my) && playing) {
+        resumeStroke();
+        scheduleAction();
+      }
+    }
+
     async function handleDomCommand(cmd) {
       if (isDom || !cmd || commandBusy) return;
       if (cmd.id && cmd.id === lastCommandId) return;
       lastCommandId = cmd.id || "";
+      if (cmd.type === "task") {
+        commandBusy = true;
+        const my = ++gen;
+        notice(cmd.label || "Do this.", 0);
+        const span = Number(cmd.deadline_ms || 0) - Number(cmd.issued_ms || 0);
+        armRiderClock(span);
+        await doTask(cmd.task || "smCustom", my, span > 0 ? span : 0, true);
+        if (!cancelled(my)) {
+          await patchLive({ command_ack: true, at_ms: Date.now(), message: cmd.label || "Done" });
+        }
+        commandBusy = false;
+        if (!cancelled(my) && playing && !liveState.red_light && !beltHoldsSub() && liveState.belt?.phase !== "ride") scheduleAction();
+        return;
+      }
       commandBusy = true;
       const my = ++gen;
-      const isEdge = cmd.type === "edge";
-      const line = pick(isEdge ? EDGE_LINES : RUIN_LINES);
-      if (isEdge) setSpeed(speedMax);
+      freeStroke = false;
+      edgeAwait = null;
+      const kind = cmd.type === "orgasm" ? "orgasm" : cmd.type === "edge" ? "edge" : "ruin";
+      const line = pick(kind === "edge" ? EDGE_LINES : kind === "orgasm" ? ORGASM_LINES : RUIN_LINES);
+      if (kind === "edge") setSpeed(speedMax);
       let settled = false;
+      const handsOff = async () => {
+        setTriggers([]);
+        const cd = Number(kind === "edge" ? config.edge_cooldown || 10 : config.ruin_cooldown || 20) * 1000;
+        cooldownUntil = Date.now() + cd;
+        notice("Hands off.", 0);
+        await runFor("Hands off.", cd, my, { silence: true, style: "handsOff", clock: "cooldown" });
+      };
       const finishAck = async () => {
         if (settled || cancelled(my)) return;
         settled = true;
-        if (isEdge) status.edges += 1;
+        if (kind === "edge") status.edges += 1;
+        else if (kind === "orgasm") status.orgasms += 1;
         else status.ruins += 1;
         paintStats();
-        setTriggers([]);
-        await patchLive({ command_ack: true, at_ms: Date.now() });
-        const cd = Number(isEdge ? config.edge_cooldown || 10 : config.ruin_cooldown || 20) * 1000;
-        cooldownUntil = Date.now() + cd;
-        await runFor(pick(HANDS_OFF_LINES), cd, my, { silence: true, style: "handsOff" });
+        cooldownSent = true;
+        await patchLive({ command_ack: true, at_ms: Date.now(), cooldown: true });
+        if (kind !== "edge") {
+          await handsOff();
+          commandBusy = false;
+          if (!cancelled(my)) {
+            setStyle(config.default_style || "dominant");
+            if (playing) scheduleAction();
+          }
+          return;
+        }
+        const outcome = await stayOnEdge(my);
+        if (cancelled(my) || outcome === "cancel") {
+          commandBusy = false;
+          return;
+        }
+        if (outcome === "bail") await edgeFailCooldown(my);
+        else await dareTouch(my);
         commandBusy = false;
-        if (!cancelled(my)) {
-          setStyle(config.default_style || "dominant");
-          if (playing) scheduleAction();
+        if (!cancelled(my) && playing && outcome !== "bail") {
+          resumeStroke();
+          scheduleAction();
         }
       };
       const failTimeout = async () => {
         if (settled || cancelled(my)) return;
         settled = true;
         setTriggers([]);
+        if (kind === "edge") {
+          await edgeFailCooldown(my);
+          commandBusy = false;
+          return;
+        }
+        cooldownSent = true;
         await patchLive({
           command_failed: true,
+          cooldown: true,
           reason: "timeout",
           at_ms: Date.now(),
-          message: isEdge ? "Edge timed out." : "Ruin timed out.",
+          message: kind === "orgasm" ? "Orgasm timed out." : "Ruin timed out.",
         });
-        const cd = Number(isEdge ? config.edge_cooldown || 10 : config.ruin_cooldown || 20) * 1000;
-        cooldownUntil = Date.now() + cd;
-        await runFor("Too late. Hands off.", cd, my, { silence: true, style: "handsOff" });
+        await handsOff();
         commandBusy = false;
         if (!cancelled(my) && playing) {
           setStyle(config.default_style || "dominant");
           scheduleAction();
         }
       };
-      setTriggers([{
-        label: isEdge ? "I'm there" : "Ruined",
+      const edgeButtons = [
+        { label: "I'm there", primary: true, onClick: finishAck },
+        {
+          label: "I can't hold it",
+          onClick: async () => {
+            if (settled || cancelled(my)) return;
+            settled = true;
+            setTriggers([]);
+            await edgeFailCooldown(my);
+            commandBusy = false;
+          },
+        },
+      ];
+      if (kind === "edge") edgeAwait = () => { finishAck(); };
+      setTriggers(kind === "edge" ? edgeButtons : [{
+        label: kind === "orgasm" ? "I came" : "Ruined",
         primary: true,
         onClick: finishAck,
       }]);
-      const deadline = Number(cmd.deadline_ms || 0);
+      const span = Number(cmd.deadline_ms || 0) - Number(cmd.issued_ms || 0);
+      armRiderClock(span);
+      const deadline = span > 0 ? Date.now() + span : 0;
       if (deadline > Date.now()) {
+        const clockKind = kind === "edge" ? "edge" : "cooldown";
+        const clockToken = armClock(deadline, clockKind);
         while (!settled && !cancelled(my) && Date.now() < deadline) {
           const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-          notice(`${line} (${left}s)`, 0);
+          notice(riderShowing ? line : `${line} ${left}s`, 0);
           await sleep(200, my);
         }
+        if (!settled) clearClock(clockToken);
         if (!settled && !cancelled(my)) await failTimeout();
       } else {
         notice(line, 0);
       }
     }
 
-    async function sendCommand(type, secInput) {
-      const sec = Math.max(0, Number(secInput.value) || 0);
-      const now = Date.now();
-      await patchLive({
-        command: {
-          type,
-          id: newCmdId(),
-          issued_ms: now,
-          deadline_ms: sec > 0 ? now + sec * 1000 : 0,
-        },
+    const GROUP_COLOR = {
+      style: "#e91e63",
+      anal: "#ff9800",
+      nipple: "#f48fb1",
+      sm: "#e53935",
+      poses: "#42a5f5",
+      edge: "#d8d8d8",
+      ruin: "#a855f7",
+      orgasm: "#f4f4f4",
+      denial: "#d64545",
+    };
+    const taskQueue = [];
+    let riding = null;
+    let ridingPhase = "";
+    let waitingStart = false;
+    let pumpWanted = false;
+    let beltWaitId = "";
+    let subBeltHeld = false;
+    let subPausedShown = false;
+    let textBeforePause = "";
+    let subRun = { id: "", until: 0 };
+    const taskStack = el("div", { className: "task-stack" });
+    const riderLabel = el("span", { className: "task-rider-label" });
+    const riderClock = el("span", { className: "task-rider-clock" });
+    const taskRider = el("div", { className: "task-rider hidden" }, [riderLabel, riderClock]);
+    if (isDom) root.append(taskStack);
+    root.append(taskRider);
+    function lightChip(color) {
+      return color === "#f4f4f4" || color === "#d8d8d8";
+    }
+    function chipText(item) {
+      return item?.seconds ? `${item.label} ${clockText(item.seconds)}` : (item?.label || "");
+    }
+    function needsReady(item) {
+      return !!item && taskNeedsSetup(item.key);
+    }
+    function beatOn(item) {
+      return !!item && (item.stroke || taskBeatOn(item.key));
+    }
+    function paintTaskStack() {
+      taskStack.replaceChildren();
+      if (taskQueue.length && !riding && liveState.cooldown) {
+        taskStack.appendChild(el("div", { className: "task-stack-note" }, "Waiting for the cooldown"));
+      }
+      taskQueue.forEach((item, index) => {
+        taskStack.appendChild(el("div", {
+          className: "task-chip",
+          "data-index": String(index),
+          title: "Tap to remove",
+          style: `border-color:${item.color};color:${item.color === "#f4f4f4" ? "#fff" : item.color}`,
+        }, chipText(item)));
       });
+    }
+    function packItem(item) {
+      return {
+        id: String(item.id || "").slice(0, 24),
+        key: String(item.key || "task").slice(0, 32),
+        label: String(item.label || "").slice(0, 48),
+        stroke: !!item.stroke,
+        color: item.color || "#ffffff",
+        seconds: Number(item.seconds) || 0,
+      };
+    }
+    function beltBody() {
+      const items = riding ? [packItem(riding)] : [];
+      const waiting = needsReady(riding) && (ridingPhase === "drop" || ridingPhase === "wait");
+      return {
+        rev: Date.now() % 1000000,
+        index: 0,
+        hold: !riding ? "" : (waiting ? "start" : "run"),
+        phase: ridingPhase,
+        items,
+      };
+    }
+    function publishBelt(extra) {
+      const body = { belt: beltBody() };
+      const settingUp = needsReady(riding) && (ridingPhase === "drop" || ridingPhase === "wait");
+      body.script_stroke = !riding || ridingPhase === "ride" || (beatOn(riding) && !settingUp);
+      if (riding) body.script_text = riding.label;
+      if (extra) Object.assign(body, extra);
+      return patchLive(body);
+    }
+    function showRider(item) {
+      riderLabel.textContent = item.label;
+      riderClock.textContent = item.seconds ? clockText(item.seconds) : "";
+      taskRider.style.background = item.color || "#fff";
+      taskRider.style.color = lightChip(item.color) ? "#111" : "#fff";
+      taskRider.classList.remove("hidden");
+      riderShowing = true;
+    }
+    function hideRider() {
+      taskRider.classList.add("hidden");
+      setRiderPhase("");
+      riderShowing = false;
+    }
+    function setRiderPhase(phase) {
+      taskRider.classList.remove("is-drop", "is-wait", "is-run", "is-riding");
+      void taskRider.offsetWidth;
+      if (phase) taskRider.classList.add(phase === "ride" ? "is-riding" : `is-${phase}`);
+    }
+    function armRiderClock(span) {
+      const active = liveState.belt?.items?.[0];
+      if (isDom || !active || span <= 0) return;
+      subRun = { id: active.id, until: Date.now() + span };
+    }
+    function laneHeld(on) {
+      beatLane.classList.toggle("is-held", !!on);
+    }
+    function finishRide() {
+      if (!riding) return;
+      riding = null;
+      ridingPhase = "";
+      waitingStart = false;
+      hideRider();
+      laneHeld(false);
+      paintTaskStack();
+      if (!pumpQueue()) publishBelt();
+    }
+    function returnRide() {
+      if (!riding || ridingPhase === "ride") return;
+      ridingPhase = "ride";
+      riderClock.textContent = "";
+      setRiderPhase("ride");
+      publishBelt();
+    }
+    function launchRide() {
+      if (!riding || ridingPhase === "run" || ridingPhase === "ride") return;
+      waitingStart = false;
+      ridingPhase = "run";
+      riding.startedAt = Date.now();
+      laneHeld(false);
+      setRiderPhase("run");
+      const extra = {};
+      if (riding.command) {
+        const cmd = riding.command();
+        riding.sentId = cmd.id;
+        riding.seen = false;
+        extra.command = cmd;
+      }
+      publishBelt(extra);
+    }
+    function pumpQueue() {
+      if (riding || !taskQueue.length) return false;
+      if (liveState.command?.id || liveState.cooldown) {
+        pumpWanted = true;
+        paintTaskStack();
+        return false;
+      }
+      pumpWanted = false;
+      riding = taskQueue.shift();
+      ridingPhase = "drop";
+      paintTaskStack();
+      showRider(riding);
+      setRiderPhase("drop");
+      laneHeld(needsReady(riding));
+      waitingStart = needsReady(riding);
+      publishBelt();
+      return true;
+    }
+    function queueItem(item, front = false) {
+      const fresh = { id: newCmdId(), ...item };
+      if (front) taskQueue.unshift(fresh);
+      else taskQueue.push(fresh);
+      paintTaskStack();
+      if (!riding) pumpQueue();
+    }
+    taskStack.addEventListener("click", (event) => {
+      if (!isDom) return;
+      const chip = event.target.closest?.(".task-chip");
+      if (!chip) return;
+      const index = Number(chip.dataset.index);
+      if (!Number.isInteger(index) || index < 0) return;
+      taskQueue.splice(index, 1);
+      paintTaskStack();
+    });
+    taskRider.addEventListener("animationend", (event) => {
+      if (!isDom || !riding) return;
+      if (event.animationName === "task-drop") {
+        if (needsReady(riding)) {
+          ridingPhase = "wait";
+          setRiderPhase("wait");
+          publishBelt();
+          return;
+        }
+        launchRide();
+        return;
+      }
+      if (event.animationName === "task-ride") finishRide();
+    });
+    function tickRider() {
+      const now = Date.now();
+      if (isDom) {
+        if (!riding || ridingPhase !== "run") return;
+        const left = riding.seconds ? Math.ceil((riding.startedAt + riding.seconds * 1000 - now) / 1000) : 0;
+        riderClock.textContent = left > 0 ? clockText(left) : "";
+        if (riding.sentId) {
+          if (liveState.command?.id === riding.sentId) riding.seen = true;
+          else if (riding.seen) {
+            returnRide();
+            return;
+          }
+        }
+        if (now - riding.startedAt > (riding.seconds || 300) * 1000 + 30000) returnRide();
+        return;
+      }
+      if (!riderShowing || !taskRider.classList.contains("is-run")) return;
+      const until = subRun.until > now ? subRun.until : (phaseClock && phaseClock.until > now ? phaseClock.until : 0);
+      const left = until > now ? Math.ceil((until - now) / 1000) : 0;
+      riderClock.textContent = left ? clockText(left) : "";
+    }
+    function commandMenu() {
+      const box = el("div", { className: "instructor-command-menu" });
+      const add = (label, color, onClick, solid) => {
+        const btn = el("button", {
+          type: "button",
+          className: `instructor-dom-btn${solid ? " is-solid" : ""}`,
+          style: solid
+            ? `background:${color};color:${color === "#f4f4f4" || color === "#d8d8d8" ? "#111" : "#fff"};border-color:${color}`
+            : `border-color:${color};color:${color}`,
+        }, label);
+        btn.addEventListener("click", onClick);
+        box.appendChild(btn);
+      };
+      TASK_GROUPS.forEach((group) => {
+        const color = GROUP_COLOR[group.id] || "#fff";
+        const head = el("div", { className: "instructor-command-group", style: `color:${color}` }, group.label);
+        box.appendChild(head);
+        Object.entries(group.tasks).forEach(([id, label]) => {
+          add(label, color, () => {
+            const seconds = taskSeconds(id, config);
+            queueItem({
+              label,
+              color,
+              stroke: taskKind(id) === "stroke",
+              key: id,
+              seconds,
+              command: () => {
+                const now = Date.now();
+                return { type: "task", task: id, label, id: newCmdId(), issued_ms: now, deadline_ms: seconds ? now + seconds * 1000 : 0 };
+              },
+            });
+          });
+        });
+      });
+      const custom = String(config.sm_custom || "").trim();
+      if (custom) add(custom, GROUP_COLOR.sm, () => queueItem({
+        label: custom, color: GROUP_COLOR.sm, stroke: false, key: "smCustom",
+        command: () => ({ type: "task", task: "smCustom", label: custom, id: newCmdId(), issued_ms: Date.now(), deadline_ms: 0 }),
+      }));
+      return el("details", { className: "instructor-fold instructor-command-fold" }, [
+        el("summary", {}, "Commands"),
+        box,
+      ]);
+    }
+    if (isDom) statusBody.appendChild(commandMenu());
+    function showEdgePunishments() {
+      root.querySelector(".instructor-punish")?.remove();
+      const panel = el("div", { className: "instructor-punish card stack" }, [
+        el("strong", {}, "Hands-off is over. A quick punishment?"),
+      ]);
+      const close = () => panel.remove();
+      EDGE_PUNISHMENTS.forEach(([id, label]) => {
+        const btn = el("button", { type: "button", className: "solid-btn" }, label);
+        btn.addEventListener("click", () => {
+          close();
+          const seconds = taskSeconds(id, config);
+          queueItem({
+            label,
+            color: GROUP_COLOR.sm,
+            stroke: false,
+            key: id,
+            seconds,
+            command: () => {
+              const now = Date.now();
+              return { type: "task", task: id, label, id: newCmdId(), issued_ms: now, deadline_ms: seconds ? now + seconds * 1000 : 0 };
+            },
+          }, true);
+        });
+        panel.appendChild(btn);
+      });
+      const none = el("button", { type: "button", className: "ghost-btn" }, "None");
+      none.addEventListener("click", () => {
+        close();
+        patchLive({ script_text: "Resume." });
+      });
+      panel.appendChild(none);
+      root.appendChild(panel);
+      setTimeout(() => {
+        if (panel.isConnected) {
+          close();
+          patchLive({ script_text: "Resume." });
+        }
+      }, 20000);
     }
 
     async function finale() {
@@ -1173,43 +2264,164 @@
         endAt.t = Date.now() + 20000;
         return;
       }
-      const o = Number(config.finale_orgasm || 0);
-      const d = Number(config.finale_denied || 0);
-      const r = Number(config.finale_ruined || 0);
-      const roll = Math.random() * Math.max(1, o + d + r);
-      let mode = "denied";
-      if (roll < o) mode = "orgasm";
-      else if (roll < o + r) mode = "ruined";
-      if (mode === "orgasm") {
+      const plan = orgasmPlan(config.ending_marbles);
+      let orgasmCount = plan.orgasms;
+      let torture = !!config.post_orgasm_torture && orgasmCount === 1;
+      if (orgasmCount >= 2) {
+        if (config.orgasm_choice === "one_pot") {
+          orgasmCount = 1;
+          torture = true;
+        } else {
+          torture = false;
+        }
+      }
+      async function oneOrgasm() {
         status.orgasms += 1;
         paintStats();
         await waitFor("Cum. Now.", "Finished");
-        if (config.post_orgasm_torture) {
-          const pot = randInt(Number(config.pot_min || 10), Number(config.pot_max || 90)) * 1000;
-          await runFor("Keep going. Post-orgasm torture.", pot, my, { speed: speedMax });
-        }
-      } else if (mode === "ruined") {
-        await waitFor(pick(RUIN_LINES), "Ruined");
-        status.ruins += 1;
-        paintStats();
-      } else {
-        await waitFor(pick(DENY_LINES), "Stopped");
+        if (cancelled(my) || !torture) return;
+        const pot = randInt(Number(config.pot_min || 10), Number(config.pot_max || 90)) * 1000;
+        await runFor("Keep going. Post-orgasm torture.", pot, my, { speed: speedMax });
       }
-      await patchLive({ force_end: true });
+      async function anotherMarble() {
+        await new Promise((resolve) => {
+          notice("you have another marble ;-)", 0);
+          setTriggers([{ label: "Continue", primary: true, onClick: () => resolve() }]);
+        });
+        setTriggers([]);
+      }
+      async function eatIfNeeded(afterOrgasm) {
+        if (!afterOrgasm || !tasks.includes("cumEating") || cancelled(my)) return;
+        await waitFor("Eat it.", "Done");
+      }
+      if (!plan.empty) {
+        if (plan.denials > 0 && !cancelled(my)) {
+          if (config.allow_milking) {
+            await runMilkingAttempts(my, plan.denials, plan);
+          } else {
+            setBeatQuiet(true);
+            publishScript(null, false);
+            for (let i = 0; i < plan.denials && !cancelled(my); i += 1) {
+              await waitFor(pick(DENY_LINES), plan.denials > 1 ? `Denial ${i + 1}/${plan.denials}` : "Stopped");
+              if (i < plan.denials - 1 || plan.ruins > 0 || orgasmCount > 0) await anotherMarble();
+            }
+            setBeatQuiet(false);
+          }
+        }
+        if (!plan.denial && !cancelled(my)) {
+          for (let i = 0; i < plan.ruins && !cancelled(my); i += 1) {
+            await waitFor(pick(RUIN_LINES), plan.ruins > 1 ? `Ruined ${i + 1}/${plan.ruins}` : "Ruined");
+            status.ruins += 1;
+            paintStats();
+          }
+          for (let i = 0; i < orgasmCount && !cancelled(my); i += 1) {
+            if (orgasmCount > 1) notice(`Orgasm ${i + 1} of ${orgasmCount}.`, 0);
+            await oneOrgasm();
+          }
+          await eatIfNeeded(orgasmCount > 0);
+        }
+      } else {
+        const o = Number(config.finale_orgasm || 0);
+        const d = Number(config.finale_denied || 0);
+        const r = Number(config.finale_ruined || 0);
+        const roll = Math.random() * Math.max(1, o + d + r);
+        let mode = "denied";
+        if (roll < o) mode = "orgasm";
+        else if (roll < o + r) mode = "ruined";
+        if (mode === "orgasm") await oneOrgasm();
+        else if (mode === "ruined") {
+          await waitFor(pick(RUIN_LINES), "Ruined");
+          status.ruins += 1;
+          paintStats();
+        } else await waitFor(pick(DENY_LINES), "Stopped");
+        await eatIfNeeded(mode === "orgasm");
+      }
+      if (cancelled(my)) return;
+      await patchLive({ force_end: true, last_game: gameReport(false) });
       shutdown({ endSession: false });
     }
 
-    function startPlay() {
-      if (isDom) return;
+    function paintPauseMark() {
+      let mark = stageWrap.querySelector(".instructor-pause-mark");
+      const show = root.classList.contains("instructor-paused");
+      if (show && !mark) {
+        mark = el("div", { className: "instructor-pause-mark", "aria-hidden": "true" });
+        mark.innerHTML = '<svg viewBox="0 0 24 24" width="88" height="88" fill="currentColor"><rect x="5" y="3" width="5" height="18" rx="1.2"/><rect x="14" y="3" width="5" height="18" rx="1.2"/></svg>';
+        stageWrap.appendChild(mark);
+      } else if (!show && mark) {
+        mark.remove();
+      }
+    }
+    async function runMilkingAttempts(my, count, plan) {
+      setBeatQuiet(true);
+      publishScript(null, false);
+      const secs = Math.max(60, Number(config.opening_milk_sec) || 300);
+      for (let i = 0; i < count && !cancelled(my); i += 1) {
+        const end = Date.now() + secs * 1000;
+        const clockToken = armClock(end, "cooldown");
+        setTriggers([]);
+        const which = count > 1 ? `Milking ${i + 1} of ${count}. ` : "Milking. ";
+        while (!cancelled(my) && Date.now() < end) {
+          const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+          instructionText.textContent = `${which}Toys only. Do not touch your cock. ${left}s`;
+          await sleep(250, my);
+        }
+        clearClock(clockToken);
+        if (cancelled(my)) return;
+        stopMedia();
+        const milked = await new Promise((resolve) => {
+          notice("Stop now. Lock back up.", 0);
+          setTriggers([
+            { label: "I milked", primary: true, onClick: () => resolve(true) },
+            { label: "Nothing came out", onClick: () => resolve(false) },
+          ]);
+        });
+        if (cancelled(my)) return;
+        showToast(milked ? "Milked." : "Nothing came out.");
+        const another = i < count - 1 || plan.orgasms > 0 || plan.ruins > 0;
+        if (another) {
+          await new Promise((resolve) => {
+            notice("you have another marble ;-)", 0);
+            setTriggers([{ label: "Continue", primary: true, onClick: () => resolve() }]);
+          });
+          setTriggers([]);
+        }
+      }
+      setBeatQuiet(false);
+    }
+    async function beginStroke(remainMs) {
       gen += 1;
       playing = true;
-      const mins = durationMin;
-      endAt.t = Date.now() + mins * 60000;
+      endAt.t = Date.now() + (remainMs > 0 ? remainMs : durationMin * 60000);
       setSpeed(Number(liveState.beat_speed) || (speedMin + speedMax) / 2);
       setStyle(config.default_style || "dominant");
       setTriggers([]);
-      notice("Stroke to the beat.", 4000);
+      freeStroke = true;
+      const now = Date.now();
+      lastSpeedNudge = now;
+      lastGripNudge = now;
+      lastStyleNudge = now;
+      lastBaselineAt = now;
+      paceBaseline = (speedMin + speedMax) / 2;
+      paintPlayDock();
+      notice("Stroke to the beat.", 4000, true);
+      if (!liveState.red_light) setBeatQuiet(false);
       scheduleAction();
+    }
+    async function startPlay() {
+      if (isDom) return;
+      await beginStroke(0);
+    }
+    async function resumeFromAway() {
+      const remain = Number(liveState.game_remain_ms || 0);
+      const wasPlaying = !!(liveState.sub_ready || liveState.playing || remain > 0);
+      await patchLive({ sub_away: false, paused: wasPlaying ? false : !!liveState.paused, game_remain_ms: 0 });
+      if (!wasPlaying) {
+        setTriggers(startTriggers());
+        notice("Warm up, or start when you're ready.", 0);
+        return;
+      }
+      await beginStroke(remain);
     }
 
     async function warmup() {
@@ -1238,8 +2450,36 @@
     }
 
     if (isDom) {
-      ruinBtn.addEventListener("click", () => sendCommand("ruin", ruinSec));
-      edgeBtn.addEventListener("click", () => sendCommand("edge", edgeSec));
+      ruinBtn.addEventListener("click", () => {
+        if (ruinBtn.disabled) return;
+        const seconds = Number(ruinTime.input.value) || 20;
+        queueItem({
+          label: "Ruin", color: "#a855f7", stroke: true, seconds, key: "ruin",
+          command: () => ({ type: "ruin", id: newCmdId(), issued_ms: Date.now(), deadline_ms: Date.now() + seconds * 1000 }),
+        });
+      });
+      orgasmBtn.addEventListener("click", () => {
+        if (orgasmBtn.disabled) return;
+        const seconds = Number(orgasmTime.input.value) || 20;
+        queueItem({
+          label: "Orgasm", color: "#f4f4f4", stroke: true, seconds, key: "orgasm",
+          command: () => ({ type: "orgasm", id: newCmdId(), issued_ms: Date.now(), deadline_ms: Date.now() + seconds * 1000 }),
+        });
+      });
+      edgeBtn.addEventListener("click", () => {
+        const seconds = Number(edgeTime.input.value) || 20;
+        queueItem({
+          label: "Edge", color: "#d8d8d8", stroke: true, seconds, key: "edge",
+          command: () => ({ type: "edge", id: newCmdId(), issued_ms: Date.now(), deadline_ms: Date.now() + seconds * 1000 }),
+        });
+      });
+      denialBtn.addEventListener("click", () => {
+        const seconds = Number(denialTime.input.value) || 20;
+        queueItem({
+          label: "Denial", color: "#d64545", stroke: false, seconds, key: "handsOff",
+          command: () => ({ type: "task", task: "handsOff", label: "Denial. Hands off.", id: newCmdId(), issued_ms: Date.now(), deadline_ms: Date.now() + seconds * 1000 }),
+        });
+      });
     }
 
     async function patchLive(body) {
@@ -1256,25 +2496,118 @@
       }
     }
 
+    function paintSharedBelt(belt) {
+      if (isDom) return;
+      const phase = belt?.phase || "";
+      const active = phase && belt?.items?.[0] ? belt.items[0] : null;
+      if (!active) {
+        if (riderShowing) hideRider();
+        taskRider.dataset.bid = "";
+        laneHeld(false);
+        beltWaitId = "";
+        subRun = { id: "", until: 0 };
+        if (subBeltHeld && playing && !commandBusy) {
+          subBeltHeld = false;
+          freeStroke = true;
+          scheduleAction();
+          if (!liveState.red_light) setBeatQuiet(false);
+        }
+        return;
+      }
+      const bid = `${active.id}:${phase}`;
+      if (taskRider.dataset.bid !== bid) {
+        taskRider.dataset.bid = bid;
+        showRider(active);
+        setRiderPhase(phase);
+        if (phase === "run" && subRun.id !== active.id) {
+          subRun = { id: active.id, until: active.seconds ? Date.now() + active.seconds * 1000 : 0 };
+        }
+        if (phase !== "run") riderClock.textContent = "";
+      }
+      const holding = belt.hold === "start";
+      laneHeld(holding);
+      if (holding) {
+        subBeltHeld = true;
+        freeStroke = false;
+        if (actionTimer) clearTimeout(actionTimer);
+        setBeatQuiet(true);
+      }
+    }
     function applyIncomingLive(live) {
       if (!live || closed) return;
       liveState = live;
-      blocked.classList.toggle("hidden", isDom || !live.lock_input);
+      blocked.classList.add("hidden");
+      scriptNow.textContent = live.script_text ? `Now: ${live.script_text}` : "";
+      const redOn = !!live.red_light;
+      const redChanged = redOn !== root.classList.contains("instructor-red");
+      root.classList.toggle("instructor-red", redOn);
+      if (redOn) {
+        if (actionTimer) clearTimeout(actionTimer);
+        audio.mute(true);
+        beatLane.classList.add("hidden");
+        stage.querySelectorAll("video").forEach((video) => { video.muted = true; });
+      } else if (redChanged) {
+        beatLane.classList.toggle("hidden", !hud.beatMeter);
+        if (!root.classList.contains("is-quiet")) audio.mute(false);
+        const video = stage.querySelector("video");
+        if (video) applyVideoAudio(video);
+        if (!isDom && playing) scheduleAction();
+      }
+      if (!isDom && playing && !live.sub_away && !!live.paused !== subPausedShown) {
+        subPausedShown = !!live.paused;
+        if (subPausedShown) {
+          textBeforePause = instructionText.textContent;
+          setBeatQuiet(true);
+          notice("Paused. Wait.", 0);
+        } else {
+          notice(textBeforePause || playCue(), 0);
+          if (freeStroke && !redOn) setBeatQuiet(false);
+        }
+      }
+      if (isDom && typeof live.script_stroke === "boolean" && !redOn) {
+        if (!live.script_stroke) {
+          audio.mute(true);
+          beatLane.classList.add("is-quiet");
+        } else if (!root.classList.contains("is-quiet")) {
+          audio.mute(false);
+          beatLane.classList.remove("is-quiet");
+          beatLane.classList.toggle("hidden", !hud.beatMeter);
+        }
+      }
       if (live.media_keys?.length) {
         const nextMedia = orderMedia(live, catalog.media || []);
         if (nextMedia.length) media = nextMedia;
         empty.classList.toggle("hidden", !!media.length);
       }
       const seq = Number(live.media_seq || 0);
+      const replay = Number(live.replay_seq || 0);
       if (seq !== lastMediaSeq) {
         lastMediaSeq = seq;
+        lastReplaySeq = replay;
         advanceSentSeq = -1;
         mediaIndex = Number(live.media_index || 0);
         showMedia();
       } else {
         mediaIndex = Number(live.media_index || 0);
+        if (replay !== lastReplaySeq) {
+          lastReplaySeq = replay;
+          const video = stage.querySelector("video");
+          if (video) {
+            try { video.currentTime = 0; } catch { /* ignore */ }
+            if (!live.paused) video.play?.().catch(() => {});
+          }
+        }
       }
       applyLive(root, live, audio, mediaEl(), hud, stageWrap);
+      paintPauseMark();
+      if (isDom) {
+        const status = live.sub_away
+          ? "Sub is away."
+          : (live.sub_ready || live.playing)
+            ? ""
+            : (live.session_id ? "Sub has not joined yet." : "");
+        if (instructionText.textContent !== status) notice(status, 0);
+      }
       if (mediaUnlocked() !== !!stage.querySelector(".instructor-media, img.instructor-media")) {
         showMedia();
       }
@@ -1286,16 +2619,52 @@
         audio.setSpeed(beat, epoch);
         paintBeatHud();
       }
+      if (live.grip != null && Number.isFinite(Number(live.grip))) setGrip(Number(live.grip));
       if (isDom && live.command_event && Number(live.command_event.at_ms || 0) !== lastEventAt) {
         lastEventAt = Number(live.command_event.at_ms || 0);
         const evt = live.command_event;
         const fallback = evt.type === "completed" ? "Sub acknowledged." : "Sub missed the command.";
-        showToast(evt.message || fallback);
+        if (evt.command_type === "edge" && evt.message === "Edge cooldown ended.") showEdgePunishments();
+        else if (evt.type !== "completed") showToast(evt.message || fallback);
         patchLive({ clear_command_event: true });
       }
+      paintSharedBelt(live.belt);
+      const subCooling = !isDom && (inCooldown() || holdingEdge);
       if (!isDom && live.command?.id && live.command.id !== lastCommandId) {
-        handleDomCommand(live.command);
+        if (!subCooling) handleDomCommand(live.command);
+      } else if (!isDom && playing && !commandBusy && !subCooling && live.belt?.hold === "start" && live.belt.items?.[0]) {
+        const active = live.belt.items[0];
+        if (beltWaitId !== active.id) {
+          beltWaitId = active.id;
+          gen += 1;
+          freeStroke = false;
+          if (actionTimer) clearTimeout(actionTimer);
+          setBeatQuiet(true);
+          const setup = taskSetup(active.key);
+          notice(setup ? setup.setup : `Next: ${active.label}.`, 0, false);
+          const belt = live.belt;
+          setTriggers([{
+            label: setup ? setup.button : "I'm ready",
+            primary: true,
+            onClick: () => {
+              setTriggers([]);
+              notice(active.label, 0, false);
+              patchLive({
+                belt: {
+                  ...belt,
+                  hold: "run",
+                  phase: "run",
+                  rev: (Number(belt.rev) || 0) + 1,
+                },
+              });
+            },
+          }]);
+        }
       }
+      if (window.UbetraBelt?.stage) UbetraBelt.stage.hidden = true;
+      if (isDom && waitingStart && live.belt?.hold === "run") launchRide();
+      if (isDom && !riding) paintTaskStack();
+      if (isDom && pumpWanted && !riding && taskQueue.length && !live.command?.id && !live.cooldown) pumpQueue();
       if (isDom) {
         paintCameras(live.cameras || [], live.camera_device_id || lastCamId);
         if (document.activeElement !== recSelect) recSelect.value = live.recording || "off";
@@ -1315,11 +2684,10 @@
       }
       syncRecording(live.recording || "off");
       if (live.force_end) shutdown({ endSession: isDom });
+      paintTransport();
     }
 
-    pauseBtn.addEventListener("click", () => patchLive({ paused: !root.classList.contains("instructor-paused") }));
     redBtn.addEventListener("click", () => patchLive({ red_light: !root.querySelector(".instructor-red-cover") }));
-    lockBtn.addEventListener("click", () => patchLive({ lock_input: !root.classList.contains("instructor-locked") }));
     endBtn.addEventListener("click", () => requestExit());
     function nudgeBeat(delta) {
       const next = clamp(audio.getSpeed() + delta, speedMin, Math.max(speedMin, speedMax));
@@ -1576,20 +2944,42 @@
     function onKey(event) {
       if (closed || event.repeat || event.target?.closest?.("input,textarea,select")) return;
       if (event.key === "e") {
-        if (isDom) sendCommand("edge", edgeSec);
-        else beginEdge();
+        if (isDom) edgeBtn.click();
+        else onEdgePressed();
       }
+      if (!isDom && event.key === "s") forcedStop();
       if (event.key === "r") {
-        if (isDom) sendCommand("ruin", ruinSec);
+        if (isDom) ruinBtn.click();
         else beginRuin(true);
       }
-      if (event.key === "ArrowRight") requestAdvance("nav");
-      if (event.key === "ArrowLeft") requestPrev();
+      if (isDom && event.key === "o") orgasmBtn.click();
+      if (isDom && event.key === "ArrowRight") requestAdvance("nav");
+      if (isDom && event.key === "ArrowLeft") requestPrev();
     }
     document.addEventListener("keydown", onKey);
 
+    let awaySent = false;
+    function awayBody() {
+      const remain = playing ? Math.max(0, Math.round(endAt.t - Date.now())) : Number(liveState.game_remain_ms || 0);
+      return { sub_away: true, paused: true, game_remain_ms: remain };
+    }
+    async function markAway() {
+      if (isDom || awaySent || liveState.force_end) return;
+      awaySent = true;
+      try {
+        await api(`/dynamics/${dynamicId}/instructor/live`, {
+          method: "PATCH",
+          body: JSON.stringify(awayBody()),
+          keepalive: true,
+        });
+      } catch { /* the overlay is closing */ }
+    }
+    function onPageHide() { markAway(); }
+    window.addEventListener("pagehide", onPageHide);
     async function shutdown({ endSession = false } = {}) {
       if (closed) return;
+      window.removeEventListener("pagehide", onPageHide);
+      if (!isDom && !liveState.force_end) await markAway();
       closed = true;
       playing = false;
       if (previewTimer) clearTimeout(previewTimer);
@@ -1620,6 +3010,37 @@
       opts.onClose?.();
     }
 
+    async function tapOut() {
+      if (closed || isDom) return;
+      const choice = await showOverlaySheet(root, {
+        title: "Are you done?",
+        message: "The game will end if you continue.",
+        buttons: [
+          { id: "end", label: "End the game", danger: true },
+          { id: "stay", label: "Keep going" },
+        ],
+      });
+      if (choice !== "end") return;
+      try {
+        await api(`/dynamics/${dynamicId}/play-games/roulette/hold`, {
+          method: "POST",
+          body: JSON.stringify({ action: "tapout" }),
+        });
+      } catch (err) {
+        if (!/no marbles are held/i.test(err.message || "")) showToast(err.message || "Could not return the marbles");
+      }
+      await patchLive({ force_end: true, last_game: gameReport(true) });
+      shutdown({ endSession: false });
+    }
+    function gameReport(tapOut) {
+      return {
+        edges: status.edges || 0,
+        ruins: status.ruins || 0,
+        orgasms: status.orgasms || 0,
+        tap_out: !!tapOut,
+        seconds: Math.max(0, Math.round((Date.now() - started) / 1000)),
+      };
+    }
     async function requestExit() {
       if (isDom) {
         const choice = await showOverlaySheet(root, {
@@ -1632,7 +3053,7 @@
         });
         if (!choice || choice === "cancel") return;
         if (choice === "end") {
-          await patchLive({ force_end: true });
+          await patchLive({ force_end: true, last_game: gameReport(false) });
           await shutdown({ endSession: true });
           return;
         }
@@ -1653,46 +3074,87 @@
     exitBtn.addEventListener("click", () => requestExit());
 
     clock = setInterval(() => {
+      tickRider();
+      if (!isDom) {
+        paintPlayDock();
+        const cooling = playing && (inCooldown() || holdingEdge);
+        if (cooling !== cooldownSent) {
+          cooldownSent = cooling;
+          patchLive({ cooldown: cooling });
+        }
+      }
       paintStats();
       paintBeatHud();
+      paintPhaseClock();
+      paintPlayDock();
+      if (freeStroke && playing && !beltHoldsSub() && !commandBusy && !liveState.red_light && !playPaused() && !handsAreOff() && !holdingEdge && !edgeOpen) {
+        const now = Date.now();
+        let changed = false;
+        if (now - lastSpeedNudge >= 10000) {
+          lastSpeedNudge = now;
+          biasedNudge();
+          changed = true;
+        }
+        if (config.grip_adjustments !== false && now - lastGripNudge >= 30000) {
+          lastGripNudge = now;
+          stepGrip(Math.random() < 0.5 ? -1 : 1);
+          changed = true;
+        }
+        if (now - lastStyleNudge >= 20000) {
+          lastStyleNudge = now;
+          const pool = activeStrokeStyles().filter((id) => id !== status.style);
+          setStyle(pick(pool.length ? pool : activeStrokeStyles()));
+          changed = true;
+        }
+        if (changed) notice(playCue(), 8000, true);
+      }
       maybeAdvanceImage(liveState);
       if (!isDom && playing && Date.now() >= endAt.t) finale();
     }, 200);
     liveTimer = setInterval(pollLive, 800);
     showMedia();
     paintStats();
-    if (!isDom && !liveState.sub_ready) {
+    if (!isDom && liveState.sub_away) {
+      playing = false;
+      setTriggers([{ label: "Resume", primary: true, onClick: resumeFromAway }]);
+      notice("Paused.", 0);
+    } else if (!isDom && !liveState.sub_ready) {
       setTriggers(startTriggers());
       notice("Warm up, or start when you're ready.", 0);
     } else if (!isDom && liveState.sub_ready) {
       startPlay();
-    } else {
-      notice(liveState.sub_ready ? "Session live." : "Waiting for your sub to start.", 0);
+    } else if (liveState.sub_away) {
+      notice("Sub is away.", 0);
+    } else if (!(liveState.sub_ready || liveState.playing)) {
+      notice(liveState.session_id ? "Sub has not joined yet." : "", 0);
     }
     applyIncomingLive(liveState);
+    if (isDom && liveState.belt?.items?.length) publishBelt();
     global.__ubetraInstructorClose = shutdown;
   }
 
-  function playlistChecks(allPlaylists, selected) {
-    const chosen = new Set(selected || []);
+  function tagChecks(allTags, selected) {
+    const chosen = new Set((selected || []).map((tag) => String(tag).toLowerCase()));
     const box = el("div", { className: "stack instructor-playlists" });
-    if (!allPlaylists.length) {
-      box.appendChild(el("p", { className: "muted" }, "No playlists yet. Media lands in subfolders of the shared redgifs directory."));
+    if (!allTags.length) {
+      box.appendChild(el("p", { className: "muted" }, "No tags yet. RedGIFs videos need a tag list next to the file."));
       return { box, values: () => [] };
     }
     const inputs = [];
-    allPlaylists.forEach((p) => {
+    allTags.forEach((tag) => {
       const cb = el("input", { type: "checkbox" });
-      cb.checked = !chosen.size || chosen.has(p.id);
-      inputs.push({ id: p.id, cb });
-      box.appendChild(el("label", { className: "instructor-check" }, [cb, ` ${p.title} (${p.count})`]));
+      cb.checked = chosen.has(String(tag.id).toLowerCase());
+      inputs.push({ id: tag.id, cb });
+      const count = Number(tag.count) || 0;
+      box.appendChild(el("label", { className: "instructor-check" }, [
+        cb,
+        ` ${tag.title} (${count} video${count === 1 ? "" : "s"})`,
+      ]));
     });
     return {
       box,
       values() {
-        const on = inputs.filter((row) => row.cb.checked).map((row) => row.id);
-        if (on.length === inputs.length) return [];
-        return on;
+        return inputs.filter((row) => row.cb.checked).map((row) => row.id);
       },
     };
   }
@@ -1722,40 +3184,127 @@
         cb.checked = chosen.has(id);
         boxes[id] = cb;
         cb.addEventListener("change", refreshAll);
-        list.appendChild(el("label", { className: "instructor-check" }, [cb, ` ${group.tasks[id]}`]));
+        const row = el("label", { className: "instructor-check" }, [cb, ` ${group.tasks[id]}`]);
+        row.dataset.task = id;
+        list.appendChild(row);
       });
       refreshAll();
-      wrap.appendChild(el("fieldset", { className: "instructor-task-group" }, [
-        el("legend", {}, group.label),
+      wrap.appendChild(el("details", { className: "instructor-task-group", open: true }, [
+        el("summary", {}, group.label),
         list,
       ]));
     });
     randomBtn.addEventListener("click", () => {
       Object.values(boxes).forEach((cb) => { cb.checked = Math.random() < 0.5; });
-      wrap.querySelectorAll("fieldset input").forEach((cb) => cb.dispatchEvent(new Event("change")));
+      wrap.querySelectorAll(".instructor-task-group input").forEach((cb) => cb.dispatchEvent(new Event("change")));
     });
     return {
       wrap,
       values() {
         return Object.entries(boxes).filter(([, cb]) => cb.checked).map(([id]) => id);
       },
+      set(id, on) {
+        if (!boxes[id]) return;
+        boxes[id].checked = !!on;
+        boxes[id].dispatchEvent(new Event("change"));
+      },
     };
   }
 
-  async function renderHub(dynamicId, viewEl) {
+  function askOrgasmChoice() {
+    return new Promise((resolve) => {
+      const two = el("button", { type: "button", className: "primary-btn" }, "Two full orgasms");
+      const one = el("button", { type: "button", className: "ghost-btn" }, "One, with post-orgasm torture");
+      const root = el("div", { className: "video-incoming", role: "dialog", "aria-label": "Two orgasms" }, [
+        el("div", { className: "card stack video-incoming-card" }, [
+          el("strong", {}, "Two orgasms"),
+          el("p", {}, "Play both as full orgasms, or one orgasm followed by post-orgasm torture."),
+          el("div", { className: "row wrap" }, [two, one]),
+        ]),
+      ]);
+      const finish = (value) => { root.remove(); resolve(value); };
+      two.addEventListener("click", () => finish("all"));
+      one.addEventListener("click", () => finish("one_pot"));
+      document.body.appendChild(root);
+    });
+  }
+  function askMilkLimit(currentMinutes) {
+    return new Promise((resolve) => {
+      const input = el("input", { type: "number", min: "1", max: "30", value: String(currentMinutes || 5) });
+      const ok = el("button", { type: "button", className: "primary-btn" }, "Set time limit");
+      const root = el("div", { className: "video-incoming", role: "dialog", "aria-label": "Milking time" }, [
+        el("div", { className: "card stack video-incoming-card" }, [
+          el("strong", {}, "Milking time"),
+          el("p", {}, "Each milking attempt can last up to this long. When the time is up, the attempt is over."),
+          el("label", {}, ["Minutes", input]),
+          ok,
+        ]),
+      ]);
+      ok.addEventListener("click", () => {
+        const mins = Math.max(1, Math.min(30, Number(input.value) || 5));
+        root.remove();
+        resolve(mins);
+      });
+      document.body.appendChild(root);
+    });
+  }
+  function askYesNo(title, detail, yesLabel, noLabel) {
+    return new Promise((resolve) => {
+      const yes = el("button", { type: "button", className: "primary-btn" }, yesLabel);
+      const no = el("button", { type: "button", className: "ghost-btn" }, noLabel);
+      const root = el("div", { className: "video-incoming", role: "dialog", "aria-label": title }, [
+        el("div", { className: "card stack video-incoming-card" }, [
+          el("strong", {}, title),
+          el("p", { className: "muted" }, detail),
+          el("div", { className: "row wrap" }, [yes, no]),
+        ]),
+      ]);
+      const finish = (value) => { root.remove(); resolve(value); };
+      yes.addEventListener("click", () => finish(true));
+      no.addEventListener("click", () => finish(false));
+      document.body.appendChild(root);
+    });
+  }
+  function helpBits(text) {
+    const note = el("p", { className: "muted hidden" }, text);
+    const btn = el("button", { type: "button", className: "instructor-help", title: "How this changes the game" }, "?");
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      note.classList.toggle("hidden");
+    });
+    return { btn, note };
+  }
+  function titled(label, help) {
+    const bits = helpBits(help);
+    return {
+      head: el("div", { className: "instructor-title-row" }, [el("h3", {}, label), bits.btn]),
+      note: bits.note,
+    };
+  }
+  function fold(title, help, nodes) {
+    const bits = helpBits(help);
+    return el("details", { className: "instructor-fold" }, [
+      el("summary", {}, [el("span", {}, title), bits.btn]),
+      el("div", { className: "stack" }, [bits.note, ...nodes]),
+    ]);
+  }
+
+  async function renderHub(dynamicId, viewEl, opts = {}) {
     viewEl.replaceChildren(el("p", { className: "muted" }, "Loading Instructor…"));
     try {
-      const [catalog, sessions, cfg] = await Promise.all([
+      const [catalog, cfg, rouletteGame, dynamic] = await Promise.all([
         fetchCatalog(dynamicId),
-        api(`/dynamics/${dynamicId}/instructor/sessions?limit=20`).catch(() => []),
         api(`/dynamics/${dynamicId}/instructor/config`),
+        api(`/dynamics/${dynamicId}/play-games/roulette`).catch(() => null),
+        (typeof loadDynamic === "function" ? loadDynamic(dynamicId) : Promise.resolve(state.currentDynamic)).catch(() => state.currentDynamic),
       ]);
-      const you = state.currentDynamic?.partners?.find((p) => p.is_you);
-      const isDom = you?.role === "dominant";
+      const you = (dynamic?.partners || state.currentDynamic?.partners || []).find((p) => p.is_you);
+      const isDom = !!(rouletteGame?.you_are_dominant || you?.role === "dominant");
       const error = el("div", { className: "error hidden" });
-      const stack = el("div", { className: "stack" }, [
+      const embedded = !!opts.embedded;
+      const stack = el("div", { className: "stack" }, embedded ? [error] : [
         el("h1", {}, "Instructor"),
-        el("p", { className: "muted" }, "Local-files Instructor: stroke to the beat, task mode, and on-screen controls. Media is the shared redgifs folder — not a website."),
         error,
       ]);
       if (!catalog.ok || catalog.empty) {
@@ -1763,19 +3312,27 @@
           el("p", { className: "muted" }, "No playlists yet. Drop video/image files into subdirectories of the Instructor media folder on the host (UBETRA_REDGIFS_HOST)."),
         ]));
       }
-      stack.appendChild(el("button", {
-        type: "button",
-        className: "primary-btn",
-        onClick: () => {
-          unlockInstructorAudio();
-          openSession(dynamicId, { source: "manual" });
-        },
-      }, catalog.empty ? "Open anyway" : "Start session"));
-
-      if (!isDom) {
-        stack.appendChild(el("p", { className: "muted" }, cfg.locked
-          ? `${controllerDisplayName()} locked this game. You can read the setup. Start when you're told.`
-          : "Game setup uses the settings below. Change them here, or leave them for the keyholder."));
+      const marbleEnding = (new URLSearchParams((location.hash.split("?")[1] || "").split("#")[0]).get("ending") || "");
+      const ending = marbleEnding === "O" || marbleEnding === "D" || marbleEnding === "R" ? marbleEnding : "";
+      const heldMarbles = Array.isArray(rouletteGame?.hold?.marbles) ? rouletteGame.hold.marbles : [];
+      const marbles = (heldMarbles.length ? heldMarbles : (ending ? [ending] : []))
+        .map(String)
+        .filter((m) => m === "O" || m === "D" || m === "R");
+      const refreshMarbles = () => {
+        if (typeof renderRoute === "function" && location.hash.includes("/assistant/games/roulette")) renderRoute();
+      };
+      const lastGame = catalog.live?.last_game;
+      if (isDom && lastGame) {
+        const mins = Math.max(0, Math.round((Number(lastGame.seconds) || 0) / 60));
+        const card = el("div", { className: "card stack" }, [
+          el("h2", {}, "Last game"),
+          lastGame.ended_from_page
+            ? el("p", {}, lastGame.tap_out ? "They ended it from the Marbles screen (tap out)." : "You ended it from the Marbles screen.")
+            : el("p", {}, `Edges ${lastGame.edges || 0} · Ruins ${lastGame.ruins || 0} · Orgasms ${lastGame.orgasms || 0}`),
+          lastGame.ended_from_page ? null : el("p", { className: "muted" }, `${lastGame.tap_out ? "They tapped out." : "They did not tap out."} ${mins} min.`),
+        ]);
+        if (opts.startHost) opts.startHost.prepend(card);
+        else stack.appendChild(card);
       }
       {
         const durationMin = numField("Minimum game duration (min)", cfg.duration_min || 5, { min: "1" });
@@ -1783,30 +3340,46 @@
         const slide = numField("Slide duration (sec)", cfg.slide_duration || 10, { min: "3" });
         const strokeMin = numField("Minimum stroke speed (per sec)", cfg.stroke_min || 0.25, { min: "0.1", step: "0.05" });
         const strokeMax = numField("Maximum stroke speed (per sec)", cfg.stroke_max || 4, { min: "0.1", step: "0.05" });
-        const gripAdj = el("input", { type: "checkbox" });
-        gripAdj.checked = cfg.grip_adjustments !== false;
-        const grip = el("select", {});
-        GRIP_LABELS.forEach((label, value) => {
-          const opt = el("option", { value: String(value) }, label);
-          if (Number(cfg.initial_grip ?? 3) === value) opt.selected = true;
-          grip.appendChild(opt);
+        const chosenGrips = new Set((Array.isArray(cfg.grips) && cfg.grips.length ? cfg.grips : GRIP_LABELS.map((_, i) => i)).map(Number));
+        const gripBoxes = GRIP_LABELS.map((label, value) => {
+          const cb = el("input", { type: "checkbox" });
+          cb.checked = chosenGrips.has(value);
+          return { value, cb, row: el("label", { className: "instructor-check" }, [cb, ` ${label}`]) };
         });
-        const finaleO = numField("Probability of an orgasm %", cfg.finale_orgasm ?? 100, { min: "0", max: "100" });
-        const finaleD = numField("Probability to be denied %", cfg.finale_denied ?? 0, { min: "0", max: "100" });
-        const finaleR = numField("Probability of a ruined orgasm %", cfg.finale_ruined ?? 0, { min: "0", max: "100" });
         const minEdges = numField("Minimum edges", cfg.minimum_edges || 0, { min: "0" });
         const edgeFreq = numField("Edge frequency %", cfg.edge_frequency ?? 10, { min: "0", max: "100" });
-        const edgeCd = numField("Edge cooldown (sec)", cfg.edge_cooldown || 10, { min: "0" });
-        const ruinsMin = numField("Minimum ruined orgasms", cfg.ruins_min || 0, { min: "0" });
-        const ruinsMax = numField("Maximum ruined orgasms", cfg.ruins_max || 0, { min: "0" });
-        const ruinCd = numField("Ruin cooldown (sec)", cfg.ruin_cooldown || 20, { min: "0" });
+        const edgeCd = numField("Rest after an edge (sec)", cfg.edge_cooldown || 10, { min: "0" });
+        const edgeLimit = numField("Seconds to reach the edge", cfg.edge_limit_sec ?? 60, { min: "0" });
+        const edgeHold = numField("Seconds to hold the edge", cfg.edge_hold_sec ?? 10, { min: "0" });
+        const ruinCd = numField("Rest after a ruin (sec)", cfg.ruin_cooldown || 20, { min: "0" });
         const pot = el("input", { type: "checkbox" });
         pot.checked = !!cfg.post_orgasm_torture;
-        const potMin = numField("Minimum POT (sec)", cfg.pot_min || 10, { min: "0" });
-        const potMax = numField("Maximum POT (sec)", cfg.pot_max || 90, { min: "0" });
+        const potMin = numField("Minimum post-orgasm torture (sec)", cfg.pot_min || 10, { min: "0" });
+        const potMax = numField("Maximum post-orgasm torture (sec)", cfg.pot_max || 90, { min: "0" });
+        const potBox = el("div", { className: pot.checked ? "stack instructor-nest" : "stack instructor-nest hidden" }, [potMin.wrap, potMax.wrap]);
+        const potLabel = el("label", { className: "instructor-check" }, [pot, " Post orgasm torture"]);
+        pot.addEventListener("change", () => potBox.classList.toggle("hidden", !pot.checked || potLabel.classList.contains("hidden")));
+        const milk = el("input", { type: "checkbox" });
+        milk.checked = !!cfg.allow_milking;
+        const savedMilkMin = Number(cfg.opening_milk_sec) > 0 ? Math.max(1, Math.round(Number(cfg.opening_milk_sec) / 60)) : 5;
+        const milkMinutes = numField("Max milking time (min)", savedMilkMin, { min: "1", max: "30" });
+        const milkBox = el("div", { className: milk.checked ? "stack instructor-nest" : "stack instructor-nest hidden" }, [
+          el("p", { className: "muted" }, "Each attempt can last up to this long. The wand is selected when this is on."),
+          milkMinutes.wrap,
+        ]);
+        const milkLabel = el("label", { className: "instructor-check" }, [milk, " Allow milking?"]);
         const freq = numField("Task frequency (sec)", cfg.action_frequency ?? 30, { min: "0" });
-        const lock = el("input", { type: "checkbox" });
-        lock.checked = !!cfg.locked;
+        const hide = el("input", { type: "checkbox" });
+        hide.checked = cfg.hide_settings !== false;
+        const breath = numField("Hold breath (sec)", cfg.breath_sec || 20, { min: "5" });
+        const exerciseReps = numField("Reps for pushups, jacks, and squats", cfg.exercise_reps || 20, { min: "1" });
+        const coldPlunge = numField("Cold plunge (sec)", coldSeconds(cfg, "cold_plunge_sec", "cold_plunge_min", 30), { min: "1", max: "600" });
+        const coldShower = numField("Cold shower (sec)", coldSeconds(cfg, "cold_shower_sec", "cold_shower_min", 60), { min: "1", max: "600" });
+        const poseHold = numField("Pose hold (sec)", cfg.pose_sec || 45, { min: "5" });
+        let orgasmChoice = cfg.orgasm_choice === "one_pot" ? "one_pot" : "all";
+        const customOn = el("input", { type: "checkbox" });
+        customOn.checked = !!String(cfg.sm_custom || "").trim();
+        const custom = el("input", { type: "text", value: cfg.sm_custom || "", placeholder: "count backwards from 50", maxLength: "80" });
         const vault = el("input", { type: "checkbox" });
         vault.checked = !!cfg.include_chat_vault;
         const kinds = {};
@@ -1817,121 +3390,424 @@
           kinds[kind] = cb;
           kindRow.appendChild(el("label", { className: "instructor-check" }, [cb, ` ${kind}`]));
         });
-        const lists = playlistChecks(catalog.playlists || [], cfg.playlists || []);
+        const lists = tagChecks(catalog.tags || [], cfg.media_tags || []);
         const tasks = taskPicker(cfg.tasks || []);
+        function ensureWand() {
+          if (milk.checked) tasks.set("wand", true);
+        }
+        ensureWand();
+        milk.addEventListener("change", async () => {
+          milkBox.classList.toggle("hidden", !milk.checked);
+          if (milk.checked) {
+            tasks.set("wand", true);
+            if (orgasmPlan(marbles).denials > 0) {
+              const mins = await askMilkLimit(Number(milkMinutes.input.value) || 5);
+              milkMinutes.input.value = String(mins);
+            }
+          }
+          paintPlan();
+          syncActions();
+        });
+        const sessionLive = !!(catalog.live?.session_id && !catalog.live.force_end);
+        const intro = el("p", { className: "muted" }, "");
+        const pulledBalls = el("div", { className: "instructor-pulled" });
+        const orgasmLine = el("p", {}, "");
+        const denialLine = el("p", {}, "");
+        const ruinLine = el("p", {}, "");
+        const denialNote = el("p", { className: "muted" }, "");
+        function paintBalls() {
+          pulledBalls.replaceChildren();
+          if (!marbles.length) {
+            pulledBalls.appendChild(el("p", { className: "muted" }, "No marbles pulled yet."));
+            return;
+          }
+          marbles.forEach((key) => {
+            const look = MARBLE_LOOK[key];
+            if (!look) return;
+            const ball = el("span", { className: `instructor-ball marble-${key}` });
+            ball.style.background = look.color;
+            pulledBalls.appendChild(el("span", { className: "instructor-ball-wrap" }, [
+              ball,
+              el("span", {}, look.name),
+            ]));
+          });
+        }
+        function paintPlan() {
+          const plan = orgasmPlan(marbles);
+          paintBalls();
+          orgasmLine.textContent = `Full orgasms: ${plan.orgasms}`;
+          const showPot = plan.orgasms === 1;
+          potLabel.classList.toggle("hidden", !showPot);
+          potBox.classList.toggle("hidden", !showPot || !pot.checked);
+          denialLine.textContent = plan.denials === 1 ? "Denial: 1" : `Denials: ${plan.denials}`;
+          denialLine.classList.toggle("hidden", plan.denials < 1);
+          const milkOn = !!milk.checked;
+          denialNote.textContent = plan.denials < 1
+            ? ""
+            : milkOn
+              ? `Stroke first. Then ${plan.denials} milking attempt${plan.denials === 1 ? "" : "s"}.`
+              : "Stroke first. The denial pulls end in a denial.";
+          denialNote.classList.toggle("hidden", plan.denials < 1);
+          milkLabel.classList.toggle("hidden", plan.denials < 1);
+          milkBox.classList.toggle("hidden", plan.denials < 1 || !milkOn);
+          ruinLine.textContent = `Ruins: ${plan.ruins}`;
+          ruinLine.classList.toggle("hidden", plan.ruins < 1);
+          ruinCd.wrap.classList.toggle("hidden", plan.ruins < 1);
+        }
+        paintPlan();
+        function configBody() {
+          const grips = gripBoxes.filter((row) => row.cb.checked).map((row) => row.value);
+          const media = {
+            slide_duration: Number(slide.input.value) || 10,
+            include_chat_vault: !!vault.checked,
+            media_kinds: Object.keys(kinds).filter((k) => kinds[k].checked),
+            media_tags: lists.values(),
+          };
+          if (!isDom && cfg.hide_settings !== false) return media;
+          const full = {
+            ...media,
+            ...(isDom ? {
+              duration_min: Number(durationMin.input.value) || 5,
+              duration_max: Number(durationMax.input.value) || 15,
+            } : {}),
+            stroke_min: Number(strokeMin.input.value) || 0.25,
+            stroke_max: Number(strokeMax.input.value) || 4,
+            grip_adjustments: true,
+            grips: grips.length ? grips : [3],
+            initial_grip: grips[0] ?? 3,
+            minimum_edges: Number(minEdges.input.value) || 0,
+            edge_frequency: Number(edgeFreq.input.value) || 0,
+            edge_cooldown: Number(edgeCd.input.value) || 10,
+            edge_limit_sec: Number(edgeLimit.input.value) || 0,
+            edge_hold_sec: Number(edgeHold.input.value) || 0,
+            ruin_cooldown: Number(ruinCd.input.value) || 20,
+            post_orgasm_torture: !!pot.checked,
+            pot_min: Number(potMin.input.value) || 10,
+            pot_max: Number(potMax.input.value) || 90,
+            allow_milking: !!milk.checked,
+            milking_min: (Number(milkMinutes.input.value) || 5) * 60,
+            milking_max: (Number(milkMinutes.input.value) || 5) * 60,
+            opening_milk_sec: milk.checked && orgasmPlan(marbles).denials > 0 ? (Number(milkMinutes.input.value) || 5) * 60 : 0,
+            action_frequency: Number(freq.input.value) || 30,
+            breath_sec: Number(breath.input.value) || 20,
+            exercise_reps: Number(exerciseReps.input.value) || 20,
+            cold_plunge_sec: Number(coldPlunge.input.value) || 30,
+            cold_shower_sec: Number(coldShower.input.value) || 60,
+            pose_sec: Number(poseHold.input.value) || 45,
+            orgasm_choice: orgasmChoice,
+            sm_custom: customOn.checked ? custom.value.trim() : "",
+            tasks: (() => {
+              const ids = tasks.values();
+              if (milk.checked && !ids.includes("wand")) ids.push("wand");
+              return ids;
+            })(),
+            ...(isDom ? {
+              hide_settings: !!hide.checked,
+              ending_marbles: marbles.slice(),
+            } : {}),
+          };
+          return full;
+        }
+        async function persistConfig() {
+          await api(`/dynamics/${dynamicId}/instructor/config`, {
+            method: "PUT",
+            body: JSON.stringify(configBody()),
+          });
+          return true;
+        }
+        const pullBtn = null;
+        const forfeitBtn = null;
+        const startButtons = [];
+        const makeStart = (label, mode) => {
+          if (!isDom) return null;
+          const btn = el("button", { type: "button", className: mode === "auto" ? "solid-btn" : "primary-btn" }, label);
+          btn.dataset.mode = mode;
+          startButtons.push(btn);
+          return btn;
+        };
+        const interactiveStart = makeStart(sessionLive ? "Rejoin game" : "Start Interactive game", "live");
+        const automaticStart = sessionLive ? null : makeStart("Start Automatic Game", "auto");
+        if (opts.startHost) {
+          if (interactiveStart) opts.startHost.appendChild(interactiveStart);
+          if (automaticStart) opts.startHost.appendChild(automaticStart);
+        }
+        const subJoined = !!(catalog.live?.sub_ready || catalog.live?.playing || catalog.live?.sub_away);
+        const subPlay = !isDom && sessionLive
+          ? el("button", { type: "button", className: "primary-btn" }, subJoined ? "Rejoin game" : "Join game")
+          : null;
+        if (opts.startHost && subPlay) opts.startHost.appendChild(subPlay);
+        const endLive = sessionLive ? el("div", { className: "stack marbles-end" }) : null;
+        function paintEndLive(asking) {
+          if (!endLive) return;
+          endLive.replaceChildren();
+          if (!asking) {
+            endLive.appendChild(el("button", {
+              type: "button",
+              className: "solid-btn marbles-end-btn",
+              onClick: () => paintEndLive(true),
+            }, "End game"));
+            return;
+          }
+          const question = isDom
+            ? "End the game for both of you? The pulled marbles count as played."
+            : "End the game? This counts as a tap out: the marbles go back and a denial is added.";
+          const confirmBtn = el("button", { type: "button", className: "solid-btn marbles-end-btn" }, "End now");
+          confirmBtn.addEventListener("click", async () => {
+            confirmBtn.disabled = true;
+            try {
+              await endLiveGame();
+              refreshMarbles();
+            } catch (err) {
+              showToast(err.message || "Could not end the game");
+              confirmBtn.disabled = false;
+            }
+          });
+          endLive.append(
+            el("p", { className: "muted" }, question),
+            el("div", { className: "row pull-row marbles-actions" }, [
+              confirmBtn,
+              el("button", { type: "button", className: "ghost-btn", onClick: () => paintEndLive(false) }, "Keep playing"),
+            ]),
+          );
+        }
+        async function endLiveGame() {
+          if (isDom) {
+            const sid = catalog.live?.session_id;
+            if (sid) {
+              await api(`/dynamics/${dynamicId}/instructor/sessions/${sid}`, {
+                method: "PATCH",
+                body: JSON.stringify({ title: "Instructor" }),
+              });
+            }
+            await api(`/dynamics/${dynamicId}/instructor/live`, {
+              method: "PATCH",
+              body: JSON.stringify({ force_end: true, playing: false, last_game: { tap_out: false, ended_from_page: true } }),
+            });
+            return;
+          }
+          try {
+            await api(`/dynamics/${dynamicId}/play-games/roulette/hold`, {
+              method: "POST",
+              body: JSON.stringify({ action: "tapout" }),
+            });
+          } catch (err) {
+            if (!/no marbles are held/i.test(err.message || "")) throw err;
+          }
+          await api(`/dynamics/${dynamicId}/instructor/live`, {
+            method: "PATCH",
+            body: JSON.stringify({ force_end: true, last_game: { tap_out: true, ended_from_page: true } }),
+          });
+        }
+        paintEndLive(false);
+        if (opts.startHost && endLive) opts.startHost.appendChild(endLive);
+        function syncActions() {
+          if (!isDom) intro.textContent = "Fill in the media.";
+          else if (sessionLive) intro.textContent = "The game is already running.";
+          else if (orgasmPlan(marbles).denial) intro.textContent = "Denial marble pulled first. Stroke, then end in denial.";
+          else if (orgasmPlan(marbles).denials > 0 && !milk.checked) intro.textContent = "They stroke first. Without milking, extra denial marbles end in denial.";
+          else if (orgasmPlan(marbles).denials > 0 && milk.checked) {
+            const n = orgasmPlan(marbles).denials;
+            intro.textContent = `They stroke first. Then ${n} milking attempt${n === 1 ? "" : "s"}.`;
+          }
+          else if (marbles.length) intro.textContent = "This is the ending. Start when you're ready.";
+          else intro.textContent = "Pull a marble. It sets the ending.";
+          startButtons.forEach((btn) => {
+            const auto = btn.dataset.mode === "auto";
+            btn.textContent = auto
+              ? "Start Automatic Game"
+              : (sessionLive ? "Rejoin game" : "Start Interactive game");
+            btn.classList.toggle("hidden", !sessionLive && !marbles.length);
+          });
+          if (forfeitBtn) {
+            const plan = orgasmPlan(marbles);
+            forfeitBtn.classList.toggle("hidden", !(plan.ruins || plan.orgasms) || sessionLive);
+          }
+        }
+        async function forfeitRewards() {
+          error.classList.add("hidden");
+          forfeitBtn.disabled = true;
+          try {
+            const next = await api(`/dynamics/${dynamicId}/play-games/roulette/hold`, {
+              method: "POST",
+              body: JSON.stringify({ action: "forfeit" }),
+            });
+            const nextMarbles = (next.hold?.marbles || []).map(String).filter((m) => m === "O" || m === "D" || m === "R");
+            marbles.splice(0, marbles.length, ...nextMarbles);
+            if (rouletteGame) rouletteGame.hold = next.hold || null;
+            if (orgasmPlan(marbles).orgasms < 2) orgasmChoice = "all";
+            paintPlan();
+            syncActions();
+          } catch (err) {
+            error.textContent = err.message || "Could not put them back";
+            error.classList.remove("hidden");
+          } finally {
+            forfeitBtn.disabled = false;
+          }
+        }
+        if (forfeitBtn) forfeitBtn.addEventListener("click", () => { forfeitRewards(); });
+        if (subPlay) {
+          subPlay.addEventListener("click", () => {
+            openSession(dynamicId, { source: "live", rejoin: true, onClose: refreshMarbles });
+          });
+        }
+        syncActions();
+        async function onStart(event) {
+          const mode = event.currentTarget?.dataset?.mode || "live";
+          error.classList.add("hidden");
+          if (sessionLive) {
+            if (mode === "auto") {
+              showToast("The automatic game is already running for them.");
+              return;
+            }
+            openSession(dynamicId, { control: true, source: "roulette", onClose: refreshMarbles });
+            return;
+          }
+          startButtons.forEach((node) => { node.disabled = true; });
+          try {
+            if (!(await persistConfig())) {
+              startButtons.forEach((node) => { node.disabled = false; });
+              return;
+            }
+            await api(`/dynamics/${dynamicId}/instructor/sessions`, {
+              method: "POST",
+              body: JSON.stringify({ title: "Instructor", source: "roulette" }),
+            });
+            await api(`/dynamics/${dynamicId}/instructor/live`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                invite: true,
+                force_end: false,
+                playing: false,
+                paused: false,
+                red_light: false,
+                sub_away: false,
+                cooldown: false,
+                command: null,
+                clear_command_event: true,
+                script_text: "",
+                belt: { rev: Date.now() % 1000000, index: 0, hold: "", phase: "", items: [] },
+              }),
+            });
+            await api(`/dynamics/${dynamicId}/play-games/roulette/hold`, {
+              method: "POST",
+              body: JSON.stringify({ action: "play" }),
+            }).catch(() => {});
+            if (mode === "auto") {
+              startButtons.forEach((node) => { node.disabled = false; });
+              showToast("Automatic game is ready. Video and tasks run without you in the controls.");
+              return;
+            }
+            openSession(dynamicId, { control: true, source: "roulette", onClose: refreshMarbles });
+          } catch (err) {
+            error.textContent = err.message || "Could not start";
+            error.classList.remove("hidden");
+            startButtons.forEach((node) => { node.disabled = false; });
+          }
+        }
+        startButtons.forEach((btn) => btn.addEventListener("click", onStart));
+        const mediaHelp = "Which videos play. Several tags mean a video that has any one of them. None checked plays every video.";
+        const strokeHelp = "The speed range, and which grips the game may call. Grip stays on. During the game the keyholder can change grip and speed directly.";
+        const orgasmHelp = "The marbles pulled for this game set these numbers. A denial pulled first means no orgasm and no ruin. Otherwise every ruin is finished before the orgasms, whatever order they were pulled. Tap out puts those marbles back and adds a denial from reserve.";
+        const edgeHelp = "How often an edge is called, how long they have to get there, how long they hold it without cumming, and the hands-off rest after. I'm there starts the hold. I can't hold it runs an S&M task when any are checked, then Resume. Missing the time runs an S&M task too.";
+        const taskHelp = "These fire during play. Stroke style, anal, nipples, and S&M. Cum eating waits until the ending. Hold breath uses the timer below.";
+        const taskGroups = [...tasks.wrap.querySelectorAll("details.instructor-task-group")];
+        const smSet = taskGroups.find((node) => node.querySelector("summary")?.textContent === "S&M");
+        const poseSet = taskGroups.find((node) => node.querySelector("summary")?.textContent === "Poses");
+        function besideTask(id, wrap) {
+          const row = tasks.wrap.querySelector(`[data-task="${id}"]`);
+          if (row && wrap) row.after(wrap);
+        }
+        [breath.wrap, exerciseReps.wrap, coldPlunge.wrap, coldShower.wrap, poseHold.wrap].forEach((wrap) => {
+          wrap.classList.add("instructor-timing");
+        });
+        besideTask("breathPlay", breath.wrap);
+        besideTask("squats", exerciseReps.wrap);
+        besideTask("coldPlunge", coldPlunge.wrap);
+        besideTask("coldShower", coldShower.wrap);
+        if (smSet) smSet.append(el("label", { className: "instructor-check" }, [customOn, " Custom"]), custom);
+        if (poseSet) poseSet.append(poseHold.wrap);
+        const hideRest = !isDom && cfg.hide_settings !== false;
+        const orgasmHead = titled("Orgasms", orgasmHelp);
+        const taskHead = titled("During play", taskHelp);
         stack.appendChild(el("div", { className: "card stack" }, [
-          el("h2", {}, "Game setup"),
-          el("p", { className: "muted" }, `${controllerDisplayName()} setup. Locked config cannot be changed by the sub. Assign a session as a UBETRA task when you want them to run this.`),
-          el("h3", {}, "Game duration"),
-          durationMin.wrap,
-          durationMax.wrap,
-          el("h3", {}, "Media"),
-          el("p", { className: "muted" }, "Local files only. Subreddits / Scrolller are not used."),
-          kindRow,
-          slide.wrap,
-          el("h3", {}, "Playlists"),
-          lists.box,
-          el("label", { className: "instructor-check" }, [vault, " Also use chat vault media"]),
-          el("h3", {}, "Stroke"),
-          strokeMin.wrap,
-          strokeMax.wrap,
-          el("label", { className: "instructor-check" }, [gripAdj, " Enable grip adjustments"]),
-          el("label", {}, ["Starting grip strength", grip]),
-          el("h3", {}, "Game finale"),
-          finaleO.wrap,
-          finaleD.wrap,
-          finaleR.wrap,
-          el("h3", {}, "Edging"),
-          minEdges.wrap,
-          edgeFreq.wrap,
-          edgeCd.wrap,
-          el("h3", {}, "Ruined orgasms"),
-          ruinsMin.wrap,
-          ruinsMax.wrap,
-          ruinCd.wrap,
-          el("h3", {}, "Post orgasm torture"),
-          el("label", { className: "instructor-check" }, [pot, " Enable post orgasm torture"]),
-          potMin.wrap,
-          potMax.wrap,
-          el("h3", {}, "Tasks"),
-          el("p", { className: "muted" }, "Task mode fires these during play at the frequency below."),
-          freq.wrap,
-          tasks.wrap,
-          el("label", { className: "instructor-check" }, [lock, " Lock settings"]),
+          el("h2", {}, "Game"),
+          intro,
+          isDom ? pulledBalls : null,
+          opts.startHost ? null : el("div", { className: "row wrap" }, [forfeitBtn, subPlay, endLive]),
+          isDom ? el("h3", {}, "Game duration") : null,
+          isDom ? durationMin.wrap : null,
+          isDom ? durationMax.wrap : null,
+          fold("Media", mediaHelp, [
+            el("p", { className: "muted" }, "Check any tags you want. A video plays if it has one of them. Leave them all off to play every video."),
+            kindRow,
+            slide.wrap,
+            el("h3", {}, "Tags"),
+            lists.box,
+            el("label", { className: "instructor-check" }, [vault, " Also use chat vault media"]),
+          ]),
+          isDom ? el("label", { className: "instructor-check" }, [hide, " Hide settings"]) : null,
+          hideRest ? null : fold("Stroke & Grip", strokeHelp, [
+            el("p", { className: "muted" }, "Usually set by the sub. The keyholder can edit it, and can change grip and speed during the game."),
+            strokeMin.wrap,
+            strokeMax.wrap,
+            el("p", {}, "Grips"),
+            ...gripBoxes.map((row) => row.row),
+          ]),
+          hideRest ? null : orgasmHead.head,
+          hideRest ? null : orgasmHead.note,
+          hideRest ? null : orgasmLine,
+          hideRest ? null : ruinLine,
+          hideRest ? null : potLabel,
+          hideRest ? null : potBox,
+          hideRest ? null : denialLine,
+          hideRest ? null : denialNote,
+          hideRest ? null : milkLabel,
+          hideRest ? null : milkBox,
+          hideRest ? null : ruinCd.wrap,
+          hideRest ? null : fold("Edging", edgeHelp, [
+            minEdges.wrap,
+            edgeFreq.wrap,
+            edgeCd.wrap,
+            edgeLimit.wrap,
+            edgeHold.wrap,
+          ]),
+          hideRest ? null : taskHead.head,
+          hideRest ? null : taskHead.note,
+          hideRest ? null : freq.wrap,
+          hideRest ? null : tasks.wrap,
           el("button", {
             type: "button",
-            className: "primary-btn",
+            className: "ghost-btn",
             onClick: async () => {
               error.classList.add("hidden");
-              if (!isDom && cfg.locked) {
-                error.textContent = "The keyholder locked these settings.";
-                error.classList.remove("hidden");
-                return;
-              }
               try {
-                await api(`/dynamics/${dynamicId}/instructor/config`, {
-                  method: "PUT",
-                  body: JSON.stringify({
-                    duration_min: Number(durationMin.input.value) || 5,
-                    duration_max: Number(durationMax.input.value) || 15,
-                    slide_duration: Number(slide.input.value) || 10,
-                    stroke_min: Number(strokeMin.input.value) || 0.25,
-                    stroke_max: Number(strokeMax.input.value) || 4,
-                    grip_adjustments: !!gripAdj.checked,
-                    initial_grip: Number(grip.value) || 3,
-                    finale_orgasm: Number(finaleO.input.value) || 0,
-                    finale_denied: Number(finaleD.input.value) || 0,
-                    finale_ruined: Number(finaleR.input.value) || 0,
-                    minimum_edges: Number(minEdges.input.value) || 0,
-                    edge_frequency: Number(edgeFreq.input.value) || 0,
-                    edge_cooldown: Number(edgeCd.input.value) || 10,
-                    ruins_min: Number(ruinsMin.input.value) || 0,
-                    ruins_max: Number(ruinsMax.input.value) || 0,
-                    ruin_cooldown: Number(ruinCd.input.value) || 20,
-                    post_orgasm_torture: !!pot.checked,
-                    pot_min: Number(potMin.input.value) || 10,
-                    pot_max: Number(potMax.input.value) || 90,
-                    action_frequency: Number(freq.input.value) || 30,
-                    locked: !!lock.checked,
-                    include_chat_vault: !!vault.checked,
-                    media_kinds: Object.keys(kinds).filter((k) => kinds[k].checked),
-                    playlists: lists.values(),
-                    tasks: tasks.values(),
-                  }),
-                });
-                showToast("Instructor settings saved.");
-                renderHub(dynamicId, viewEl);
+                if (!(await persistConfig())) return;
+                showToast("Settings saved.");
+                if (!embedded) renderHub(dynamicId, viewEl, opts);
               } catch (err) {
                 error.textContent = err.message;
                 error.classList.remove("hidden");
               }
             },
-          }, "Save"),
-          el("button", {
-            type: "button",
-            className: `ghost-btn${isDom ? "" : " hidden"}`,
-            onClick: async () => {
-              if (!isDom) return;
-              try {
-                await api(`/dynamics/${dynamicId}/instructor/assign-task`, {
-                  method: "POST",
-                  body: JSON.stringify({ duration_min: Number(durationMin.input.value) || cfg.duration_min }),
-                });
-                showToast("Assigned as an Instructor task.");
-              } catch (err) {
-                error.textContent = err.message;
-                error.classList.remove("hidden");
-              }
-            },
-          }, "Assign as task"),
+          }, "Save Settings for later"),
         ]));
       }
 
-      stack.appendChild(el("button", {
-        type: "button",
-        className: "ghost-btn",
-        onClick: () => navigate(`/dynamic/${dynamicId}/assistant`),
-      }, "Back to Playtime"));
+      if (!embedded) {
+        stack.appendChild(el("button", {
+          type: "button",
+          className: "ghost-btn",
+          onClick: () => navigate(`/dynamic/${dynamicId}/assistant/games/roulette`),
+        }, "Back to Marbles"));
+      }
+      stack.addEventListener("click", (event) => {
+        const btn = event.target.closest?.("button");
+        if (!btn || !stack.contains(btn)) return;
+        try { navigator.vibrate?.(15); } catch { /* ignore */ }
+        btn.classList.remove("is-pulse");
+        void btn.offsetWidth;
+        btn.classList.add("is-pulse");
+      });
       viewEl.replaceChildren(stack);
     } catch (err) {
       viewEl.replaceChildren(el("p", { className: "error" }, err.message || "Could not load Instructor"));

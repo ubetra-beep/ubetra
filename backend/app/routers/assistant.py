@@ -840,13 +840,47 @@ def post_assistant_chat(
         thread_messages,
     )
 
-    require_domme_assistant(user, membership, dynamic, need_llm=True)
     body = payload if isinstance(payload, dict) else {}
     message = str(body.get("message") or "").strip()
     if not message:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="message required")
     subject_id = str(body.get("subject_id") or "open_chat")
     related_entity_id = str(body.get("related_entity_id") or "")
+    from ..services.assistant_chat import settle_pull_earned
+
+    if subject_id == "pull_earned":
+        require_domme_assistant(user, membership, dynamic, need_llm=False)
+        thread = get_or_create_thread(
+            db,
+            dynamic_id=dynamic_id,
+            membership_id=membership.id,
+            subject_id=subject_id,
+            related_entity_id=related_entity_id,
+        )
+        settle_pull_earned(
+            db,
+            user=user,
+            dynamic=dynamic,
+            membership=membership,
+            thread=thread,
+            message=message,
+        )
+        db.refresh(thread)
+        msgs = thread_messages(db, thread.id)
+        from ..services.assistant_permissions import public_permissions
+        from ..services.llm import is_llm_configured
+
+        return {
+            "id": thread.id,
+            "subject_id": thread.subject_id,
+            "related_entity_id": thread.related_entity_id or "",
+            "unread": bool(thread.unread),
+            "messages": [_assistant_message_out(m) for m in msgs],
+            "llm_configured": is_llm_configured(user, dynamic),
+            "permissions": public_permissions(dynamic),
+            "changes": change_log_rows(db, dynamic_id),
+        }
+    require_domme_assistant(user, membership, dynamic, need_llm=True)
     thread = get_or_create_thread(
         db,
         dynamic_id=dynamic_id,

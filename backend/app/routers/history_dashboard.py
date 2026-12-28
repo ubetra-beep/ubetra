@@ -26,6 +26,7 @@ from ..services.history_reports import (
     build_chastity_stats_report,
     build_orgasm_report,
 )
+from ..services.tracking_events import dynamic_has_ruined_orgasm
 
 router = APIRouter(prefix="/dynamics", tags=["history"])
 
@@ -83,7 +84,7 @@ def history_weekly_report(
     tags: str = Query(default=""),
     since: str = Query(default=""),
 ) -> HistoryWeeklyOut:
-    get_membership(dynamic_id, user, db)
+    membership = get_membership(dynamic_id, user, db)
     dynamic = db.get(Dynamic, dynamic_id)
     memberships = _memberships(db, dynamic_id)
     payload = build_history_dashboard(
@@ -103,6 +104,8 @@ def history_weekly_report(
         partners=payload["partners"],
         weekly_buckets=payload["weekly_buckets"],
         chastity_any_enabled=payload["chastity_any_enabled"],
+        has_ruined_orgasms=dynamic_has_ruined_orgasm(db, dynamic_id),
+        you_are_dominant=is_dominant(membership),
     )
 
 
@@ -114,7 +117,7 @@ def history_chastity_days_report(
     year: int | None = Query(default=None, ge=2020, le=2100),
     since: str = Query(default=""),
 ) -> HistoryChastityDaysOut:
-    get_membership(dynamic_id, user, db)
+    membership = get_membership(dynamic_id, user, db)
     y = year or datetime.utcnow().year
     payload = build_chastity_days_report(
         db,
@@ -124,6 +127,8 @@ def history_chastity_days_report(
         since_first=since.strip().lower() == "first",
         since_recent=since.strip().lower() == "recent",
     )
+    payload["has_ruined_orgasms"] = dynamic_has_ruined_orgasm(db, dynamic_id)
+    payload["you_are_dominant"] = is_dominant(membership)
     return HistoryChastityDaysOut(**payload)
 
 
@@ -135,7 +140,7 @@ def history_orgasm_report(
     year: int | None = Query(default=None, ge=2020, le=2100),
     tags: str = Query(default=""),
 ) -> HistoryOrgasmReportOut:
-    get_membership(dynamic_id, user, db)
+    membership = get_membership(dynamic_id, user, db)
     y = year or datetime.utcnow().year
     payload = build_orgasm_report(
         db,
@@ -144,6 +149,8 @@ def history_orgasm_report(
         year=y,
         selected_tags=_parse_tags(tags),
     )
+    payload["has_ruined_orgasms"] = dynamic_has_ruined_orgasm(db, dynamic_id)
+    payload["you_are_dominant"] = is_dominant(membership)
     return HistoryOrgasmReportOut(**payload)
 
 

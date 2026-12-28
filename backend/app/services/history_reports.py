@@ -195,7 +195,9 @@ def build_chastity_days_report(
     sleep_by_member_day: dict[tuple[str, str], dict] = {}
     for mid, nights in group_sleep_nights_by_subject(sleep_rows).items():
         for night in nights:
-            key = (mid, night.night_date)
+            # night_date is the morning the sleep ended. The ring belongs on the night before.
+            ring_day = (date.fromisoformat(night.night_date) - timedelta(days=1)).isoformat()
+            key = (mid, ring_day)
             intervals = merged_sleep_intervals(night.sessions)
             sleep_secs = sum((end - start).total_seconds() for start, end in intervals)
             locked_secs = 0.0

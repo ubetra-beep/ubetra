@@ -4,6 +4,33 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1a1a1a" />
+    <script>
+      (function () {
+        try {
+          var known = { system: 1, light: 1, midnight: 1, ember: 1, forest: 1, slate: 1 };
+          var saved = localStorage.getItem("ubetra_theme");
+          var explicit = localStorage.getItem("ubetra_theme_explicit") === "1";
+          var choice = "system";
+          if (explicit && known[saved]) choice = saved;
+          else if (known[saved] && saved !== "midnight") choice = saved;
+          var concrete = choice;
+          if (choice === "system") {
+            concrete = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "midnight";
+          }
+          var colors = {
+            light: "#f6f3ee",
+            midnight: "#1a1a1a",
+            ember: "#1c1410",
+            forest: "#121a16",
+            slate: "#16181d",
+          };
+          document.documentElement.setAttribute("data-theme", concrete);
+          document.documentElement.setAttribute("data-theme-choice", choice);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && colors[concrete]) meta.setAttribute("content", colors[concrete]);
+        } catch (e) {}
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

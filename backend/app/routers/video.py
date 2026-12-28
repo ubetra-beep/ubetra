@@ -21,6 +21,7 @@ from ..schemas import (
     VideoSignalIn,
     VideoSignalOut,
 )
+from ..services.app_presence import is_open
 from ..services.push import notify_call_push_async
 from ..services.settings_policy import is_dominant
 
@@ -213,17 +214,19 @@ def start_video_call(
     db.add(call)
     db.commit()
     db.refresh(call)
-    background_tasks.add_task(
-        notify_call_push_async,
-        dynamic_id=dynamic_id,
-        sender_membership_id=membership.id,
-        title="Camera on" if payload.demand_camera else "Incoming video call",
-        body=(
-            f"{membership.display_name or 'Partner'} turned your camera on"
-            if payload.demand_camera
-            else f"{membership.display_name or 'Partner'} is calling"
-        ),
-    )
+    in_app = payload.demand_camera and is_open(partner.id)
+    if not in_app:
+        background_tasks.add_task(
+            notify_call_push_async,
+            dynamic_id=dynamic_id,
+            sender_membership_id=membership.id,
+            title="Camera on" if payload.demand_camera else "Incoming video call",
+            body=(
+                f"{membership.display_name or 'Partner'} turned your camera on"
+                if payload.demand_camera
+                else f"{membership.display_name or 'Partner'} is calling"
+            ),
+        )
     return _call_out(db, call, membership)
 
 
