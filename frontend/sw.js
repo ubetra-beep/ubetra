@@ -1,4 +1,4 @@
-const CACHE = "ubetra-v167";
+const CACHE = "ubetra-v243";
 const ASSETS = [
   "/",
   "/assets/styles.css",

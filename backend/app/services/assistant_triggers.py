@@ -72,11 +72,35 @@ def evaluate_triggers(
     """Return active trigger dicts: subject_id, nag, title, detail, related_entity_id."""
     if membership.role != PartnerRole.dominant:
         return []
+    from ..models import AssistantThread
+
+    waiting = (
+        db.query(AssistantThread)
+        .filter(
+            AssistantThread.dynamic_id == dynamic.id,
+            AssistantThread.membership_id == membership.id,
+            AssistantThread.subject_id == "pull_earned",
+        )
+        .all()
+    )
+    out: list[dict] = []
+    for thread in waiting:
+        if _thread_opened_by_user(db, thread):
+            continue
+        out.append(
+            {
+                "subject_id": "pull_earned",
+                "title": "What earned the pull?",
+                "detail": "A play outcome was logged. Reply with what earned it.",
+                "related_entity_id": thread.related_entity_id or "",
+                "nag": True,
+                "path": f"/dynamic/{dynamic.id}/assistant/chat?subject=pull_earned",
+            }
+        )
     dominant, sub = _sub_and_dom(db, dynamic.id)
     dominant_id = dominant.id if dominant else None
     sub_id = sub.id if sub else None
     now = datetime.utcnow()
-    out: list[dict] = []
 
     pending = (
         db.query(PunishmentReport)
@@ -350,6 +374,8 @@ def index_payload(
     items = []
     for spec in SUBJECT_BY_ID.values():
         trig = by_subject.get(spec["id"])
+        if spec["id"] == "pull_earned" and not trig:
+            continue
         items.append(
             {
                 "id": spec["id"],

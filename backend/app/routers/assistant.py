@@ -11,6 +11,7 @@ from ..models import (
     ActOfSubmission,
     ActStatus,
     Dynamic,
+    PartnerRole,
     Task,
     TaskApprovalStatus,
     TaskList,
@@ -67,6 +68,7 @@ from ..services.spin_wheel import (
     generate_spin_extra_ideas,
     next_wait_day_choices,
     partner_names,
+    submissive_membership,
 )
 from ..services.tags import tags_to_string
 from ..services.tasks_service import task_list_out
@@ -300,7 +302,14 @@ def playtime_spin_suggestions(
 
     memberships = get_memberships(db, dynamic_id)
     dominant_name, submissive_name = partner_names(memberships)
-    options = build_spin_presets(dominant_name=dominant_name)
+    dominant = next((m for m in memberships if m.role == PartnerRole.dominant), None)
+    submissive = submissive_membership(memberships)
+    options = build_spin_presets(
+        dominant_name=dominant_name,
+        submissive_name=submissive_name,
+        sub_sex=getattr(getattr(submissive, "user", None), "biological_sex", "") or "",
+        dom_sex=getattr(getattr(dominant, "user", None), "biological_sex", "") or "",
+    )
     try:
         extras = generate_spin_extra_ideas(
             user=user,
@@ -336,18 +345,37 @@ def playtime_spin_post_orgasm_tasks(
     memberships = get_memberships(db, dynamic_id)
     dominant_name, submissive_name = partner_names(memberships)
     try:
+        dominant = next((m for m in memberships if m.role == PartnerRole.dominant), None)
+        submissive = submissive_membership(memberships)
+        sub_sex = getattr(getattr(submissive, "user", None), "biological_sex", "") or ""
+        dom_sex = getattr(getattr(dominant, "user", None), "biological_sex", "") or ""
         tasks = generate_post_orgasm_tasks(
             user=user,
             dynamic_context=_playtime_context(db, dynamic, membership, user),
             dynamic=dynamic,
             dominant_name=dominant_name,
             submissive_name=submissive_name,
+            sub_sex=sub_sex,
+            dom_sex=dom_sex,
             db=db,
         )
     except HTTPException:
-        from ..services.spin_wheel import POST_ORGASM_PRESETS
+        from ..services.pronouns import personalize_items, role_tokens
+        from ..services.spin_wheel import POST_ORGASM_ADDONS, POST_ORGASM_PRESETS
 
-        tasks = [dict(item, source="preset") for item in POST_ORGASM_PRESETS]
+        dominant = next((m for m in memberships if m.role == PartnerRole.dominant), None)
+        submissive = submissive_membership(memberships)
+        tokens = role_tokens(
+            sub_name=submissive_name,
+            dom_name=dominant_name,
+            sub_sex=getattr(getattr(submissive, "user", None), "biological_sex", "") or "",
+            dom_sex=getattr(getattr(dominant, "user", None), "biological_sex", "") or "",
+        )
+        tasks = personalize_items(
+            [dict(item, source="preset") for item in POST_ORGASM_PRESETS]
+            + [dict(item, source="addon") for item in POST_ORGASM_ADDONS],
+            tokens,
+        )
 
     return SpinPostOrgasmTasksOut(
         dominant_name=dominant_name,
@@ -812,13 +840,47 @@ def post_assistant_chat(
         thread_messages,
     )
 
-    require_domme_assistant(user, membership, dynamic, need_llm=True)
     body = payload if isinstance(payload, dict) else {}
     message = str(body.get("message") or "").strip()
     if not message:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="message required")
     subject_id = str(body.get("subject_id") or "open_chat")
     related_entity_id = str(body.get("related_entity_id") or "")
+    from ..services.assistant_chat import settle_pull_earned
+
+    if subject_id == "pull_earned":
+        require_domme_assistant(user, membership, dynamic, need_llm=False)
+        thread = get_or_create_thread(
+            db,
+            dynamic_id=dynamic_id,
+            membership_id=membership.id,
+            subject_id=subject_id,
+            related_entity_id=related_entity_id,
+        )
+        settle_pull_earned(
+            db,
+            user=user,
+            dynamic=dynamic,
+            membership=membership,
+            thread=thread,
+            message=message,
+        )
+        db.refresh(thread)
+        msgs = thread_messages(db, thread.id)
+        from ..services.assistant_permissions import public_permissions
+        from ..services.llm import is_llm_configured
+
+        return {
+            "id": thread.id,
+            "subject_id": thread.subject_id,
+            "related_entity_id": thread.related_entity_id or "",
+            "unread": bool(thread.unread),
+            "messages": [_assistant_message_out(m) for m in msgs],
+            "llm_configured": is_llm_configured(user, dynamic),
+            "permissions": public_permissions(dynamic),
+            "changes": change_log_rows(db, dynamic_id),
+        }
+    require_domme_assistant(user, membership, dynamic, need_llm=True)
     thread = get_or_create_thread(
         db,
         dynamic_id=dynamic_id,

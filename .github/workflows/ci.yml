@@ -59,6 +59,9 @@ jobs:
       - name: Tracking calendar
         run: python scripts/test_tracking_calendar.py
 
+      - name: Video sensor
+        run: python scripts/test_video_sensor.py
+
       - name: Stop app
         if: always()
         run: kill "$(cat /tmp/ubetra.pid)" 2>/dev/null || true
@@ -90,6 +93,9 @@ jobs:
 
       - name: Tracking calendar
         run: python3 scripts/test_tracking_calendar.py
+
+      - name: Video sensor
+        run: python3 scripts/test_video_sensor.py
 
       - name: Compose logs on failure
         if: failure()

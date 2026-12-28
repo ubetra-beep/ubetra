@@ -139,6 +139,11 @@ SUBJECTS = [
         "title": "Scene ideas",
         "blurb": "Jump into Playtime scene builder with a suggested lean.",
     },
+    {
+        "id": "pull_earned",
+        "title": "What earned the pull?",
+        "blurb": "A play outcome was logged. Say what earned the marble.",
+    },
 ]
 
 SUBJECT_BY_ID = {row["id"]: row for row in SUBJECTS}
@@ -252,6 +257,10 @@ SUBJECT_PREAMBLES = {
     "journal_review": "New journal material is available. Summarize tone and flag anything that needs a keyholder response.",
     "goal_progress": "Gift/unlock goals may be ready to grant or stalled. Advise, don't grant.",
     "scene_ideas": "The keyholder wants scene ideas. Point them at scene builder and give one concrete lean/effort suggestion.",
+    "pull_earned": (
+        "A marble-game outcome was logged. Ask what earned the pull, in one short question. "
+        "When they answer, the app records the task. Do not ask them to open a form."
+    ),
 }
 
 EXAMPLE_PROMPTS = [
@@ -348,6 +357,205 @@ def get_or_create_thread(
     db.add(thread)
     db.flush()
     return thread
+
+
+def open_pull_earned(db: Session, dynamic_id: str, *, entry_id: str, marble: str) -> None:
+    """Ask the keyholder what earned a logged marble outcome. Caller commits."""
+    dominant = (
+        db.query(Membership)
+        .filter(Membership.dynamic_id == dynamic_id, Membership.role == PartnerRole.dominant)
+        .first()
+    )
+    if dominant is None:
+        return
+    label = {"O": "orgasm", "D": "denial", "R": "ruin"}.get(marble, "play")
+    thread = get_or_create_thread(
+        db,
+        dynamic_id=dynamic_id,
+        membership_id=dominant.id,
+        subject_id="pull_earned",
+        related_entity_id=entry_id,
+    )
+    existing = (
+        db.query(AssistantMessage)
+        .filter(AssistantMessage.thread_id == thread.id)
+        .first()
+    )
+    if existing is not None:
+        return
+    db.add(
+        AssistantMessage(
+            thread_id=thread.id,
+            role="assistant",
+            content=f"A {label} was logged. What earned the pull?",
+        )
+    )
+    thread.unread = True
+    thread.updated_at = datetime.utcnow()
+
+
+def _earn_tasks(db: Session, dynamic_id: str) -> list[Task]:
+    return (
+        db.query(Task)
+        .join(TaskList, Task.task_list_id == TaskList.id)
+        .filter(TaskList.dynamic_id == dynamic_id)
+        .order_by(Task.completed_at.is_(None).desc(), Task.position.desc())
+        .limit(80)
+        .all()
+    )
+
+
+def _earn_is_none(message: str) -> bool:
+    text = " ".join((message or "").lower().split()).strip(" .")
+    exact = {
+        "nothing",
+        "no",
+        "nope",
+        "not a task",
+        "wasn't a task",
+        "wasnt a task",
+        "no task",
+        "just because",
+        "i just allowed it",
+        "allowed it",
+    }
+    return text in exact or text.startswith("not a task") or text.startswith("no task")
+
+
+def _match_earn_task(message: str, tasks: list[Task]) -> Task | None:
+    text = " ".join((message or "").lower().split())
+    best = None
+    best_len = 0
+    for task in tasks:
+        content = " ".join((task.content or "").lower().split())
+        if len(content) < 4:
+            continue
+        if content in text or text in content:
+            if len(content) > best_len:
+                best = task
+                best_len = len(content)
+    return best
+
+
+def _parse_earn_choice(raw: str) -> dict | None:
+    text = (raw or "").strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        data = json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    action = str(data.get("action") or "")
+    if action not in {"complete", "create", "none"}:
+        return None
+    return data
+
+
+def _choose_earn_action(user: User, dynamic: Dynamic, message: str, tasks: list[Task], db: Session | None = None) -> dict:
+    if _earn_is_none(message):
+        return {"action": "none"}
+    if is_llm_configured(user, dynamic):
+        lines = []
+        for task in tasks:
+            state = "done" if task.completed_at else "open"
+            lines.append(f"- {task.id} | {state} | {(task.content or '').strip()[:160]}")
+        catalog = "\n".join(lines) or "(no tasks yet)"
+        try:
+            raw = generate_text(
+                user=user,
+                user_prompt=(
+                    "The keyholder said what earned a marble pull.\n"
+                    f"Reply: {message.strip()}\n\n"
+                    f"Tasks:\n{catalog}\n\n"
+                    "Reply with ONLY JSON. "
+                    '{"action":"complete","task_id":"..."} when their words match a listed task. '
+                    '{"action":"create","title":"short name"} when it is a task that is not listed. '
+                    '{"action":"none"} when it was not a task.'
+                ),
+                dynamic_context="",
+                system_instruction="You match a keyholder's sentence to a task. Return JSON only.",
+                dynamic=dynamic,
+                tool_id="assistant",
+                db=db,
+            )
+            choice = _parse_earn_choice(raw)
+            if choice:
+                return choice
+        except Exception:
+            pass
+    matched = _match_earn_task(message, tasks)
+    if matched is not None:
+        return {"action": "complete", "task_id": matched.id}
+    title = " ".join((message or "").split())[:80]
+    return {"action": "create", "title": title or "Marble pull"}
+
+
+def _finish_earned_task(db: Session, task: Task, membership: Membership, dynamic: Dynamic) -> str:
+    from .roulette import note_project_task
+    from .tasks_service import record_task_completion, schedule_next_occurrence
+
+    when = datetime.utcnow()
+    if task.completed_at is not None and task.recurrence == TaskRecurrence.none:
+        return f"“{(task.content or '').strip()}” was already done."
+    record_task_completion(
+        db,
+        task=task,
+        dynamic_id=dynamic.id,
+        completed_by=membership,
+        when=when,
+        late=False,
+    )
+    if task.recurrence != TaskRecurrence.none:
+        schedule_next_occurrence(task, from_time=task.next_due_at or task.due_at or when)
+    else:
+        task.completed_at = when
+    note_project_task(db, dynamic.id, task)
+    name = (task.content or "").strip()
+    post_system_event(db, dynamic.id, membership, f"completed task: {task_snippet(name)}")
+    return f"Marked “{name}” complete."
+
+
+def settle_pull_earned(
+    db: Session,
+    *,
+    user: User,
+    dynamic: Dynamic,
+    membership: Membership,
+    thread: AssistantThread,
+    message: str,
+) -> None:
+    """Turn the keyholder's reply into a completed task, then answer in the thread."""
+    db.add(AssistantMessage(thread_id=thread.id, role="user", content=message.strip()))
+    tasks = _earn_tasks(db, dynamic.id)
+    choice = _choose_earn_action(user, dynamic, message, tasks, db)
+    action = choice.get("action")
+    if action == "complete":
+        task = next((row for row in tasks if row.id == str(choice.get("task_id") or "")), None)
+        if task is None:
+            task = _match_earn_task(message, tasks)
+        reply = _finish_earned_task(db, task, membership, dynamic) if task is not None else ""
+        if not reply:
+            title = " ".join(str(choice.get("title") or message).split())[:80] or "Marble pull"
+            created = _create_task_row(db, dynamic=dynamic, membership=membership, content=title, tags=[])
+            db.flush()
+            reply = _finish_earned_task(db, created, membership, dynamic).replace("Marked", "Added", 1)
+            reply = f"Added “{title}” and marked it done."
+    elif action == "none":
+        reply = "Noted. No task for this one."
+    else:
+        title = " ".join(str(choice.get("title") or message).split())[:80] or "Marble pull"
+        created = _create_task_row(db, dynamic=dynamic, membership=membership, content=title, tags=[])
+        db.flush()
+        _finish_earned_task(db, created, membership, dynamic)
+        reply = f"Added “{title}” and marked it done."
+    db.add(AssistantMessage(thread_id=thread.id, role="assistant", content=reply))
+    thread.updated_at = datetime.utcnow()
+    thread.unread = False
+    db.commit()
 
 
 def thread_messages(db: Session, thread_id: str) -> list[AssistantMessage]:

@@ -9,6 +9,10 @@ Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be 
 - Sleep nights follow the recent majority: after weeks of sleep unlocks, unlogged nights get a sleep unlock automatically and locked sleep is the manual log. If locked sleep becomes the majority, the default flips back
 - Tracking hub calendar: tap a day or event dot to list that day’s lockups, unlocks, orgasms, play, and feelings
 - Days in chastity: opening a day also lists that day’s logged events
+- Switch mode on Playtime. The keyholder can offer a timed switch, a one-session switch, or a switch that lasts until a goal the sub drafts is met. A goal can also gift a switch: the sub drafts one goal or directs one scene, and the switch starts only after the keyholder approves it
+- Tasks, chastity, and the sub's existing goals keep running. Stored roles do not change
+- Marbles, folded Tracking, Orgasm Roulette, email-link sign-in, phone/watch offline logging, and the optional media plugin
+- On-device Sensor starts on for video calls. The submissive can turn it on or off without keyholder approval
 
 ### Security
 - Capacitor Android/core/CLI 7.6.11 (CVE-2026-103922) and patched mobile lockfile transitives (`tar` 8.0.2, `cross-spawn` 7.1.1, `@xmldom/xmldom`, `semver`, `glob`, `minimatch`)
@@ -20,7 +24,7 @@ Versioning follows SemVer while the app is in **beta (`0.x`)**. `1.0.0` will be 
 - Added `requirements.lock` for reproducible Python installs
 
 ### Changed
-- Service worker cache `ubetra-v167`
+- Service worker cache `ubetra-v243`
 
 ## [1.19] — 2026-12-21
 

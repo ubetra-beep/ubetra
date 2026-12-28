@@ -83,8 +83,18 @@ class UserEmailUpdate(BaseModel):
 
 
 class UserPasswordUpdate(BaseModel):
-    current_password: str = Field(min_length=1, max_length=128)
+    current_password: str = ""
     new_password: str = Field(min_length=6, max_length=128)
+
+
+class EmailSignInRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+
+
+class EmailSignInConfirm(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    code: str | None = Field(default=None, max_length=12)
+    token: str | None = Field(default=None, max_length=128)
 
 
 class PasswordResetRequest(BaseModel):
@@ -180,6 +190,7 @@ class PartnerOut(BaseModel):
     spti_completed: bool = False
     chastity_enabled: bool = False
     chastity_max_lock_hours: int | None = None
+    biological_sex: str = ""
     is_you: bool = False
 
 
@@ -1150,12 +1161,12 @@ class AiToolStatusOut(BaseModel):
 
 class AiRoutingOut(BaseModel):
     dynamic_id: str | None = None
+    can_manage_settings: bool = True
     default_ai_service_id: str | None = None
     adult_ai_service_id: str | None = None
     routes: dict[str, str] = Field(default_factory=dict)
     tools: list[AiToolStatusOut] = Field(default_factory=list)
     services: list[AiServiceOut] = Field(default_factory=list)
-    can_manage_settings: bool = True
 
 
 class ActOfSubmissionOut(BaseModel):
@@ -1546,6 +1557,8 @@ class OrgTrackingEntryCreate(BaseModel):
     satisfaction: int | None = Field(default=None, ge=1, le=5)
     edging_count: int | None = Field(default=None, ge=0, le=100)
     notes_private: bool = False
+    client_event_id: str | None = Field(default=None, max_length=64)
+    updated_at: datetime | None = None
 
 
 class OrgTrackingEntryUpdate(BaseModel):
@@ -1625,6 +1638,8 @@ class OrgTrackingStatsOut(BaseModel):
     partners: list[dict[str, str | int]]
     recent_orgasm_label: str
     cumulative_30d: list[dict] = Field(default_factory=list)
+    has_ruined_orgasms: bool = True
+    you_are_dominant: bool = False
 
 
 class HistoryWeekBucket(BaseModel):
@@ -1636,6 +1651,8 @@ class HistoryWeekBucket(BaseModel):
     avg_duration_by_partner: dict[str, float | None] = Field(default_factory=dict)
     play_by_partner: dict[str, int] = Field(default_factory=dict)
     ruined_by_partner: dict[str, int] = Field(default_factory=dict)
+    full_by_partner: dict[str, int] = Field(default_factory=dict)
+    sessions_by_partner: dict[str, int] = Field(default_factory=dict)
 
 
 class HistoryPartnerSummary(BaseModel):
@@ -1643,6 +1660,10 @@ class HistoryPartnerSummary(BaseModel):
     name: str
     role: str
     orgasm_count: int
+    full_orgasm_count: int = 0
+    ruined_orgasm_count: int = 0
+    full_session_count: int = 0
+    ruined_session_count: int = 0
     play_count: int
     avg_duration_minutes: float | None = None
     chastity_enabled: bool
@@ -1701,6 +1722,8 @@ class HistoryChastityDaysOut(BaseModel):
     range_start: str = ""
     partners: list[HistoryChastityDaysPartnerOut]
     any_enabled: bool
+    has_ruined_orgasms: bool = True
+    you_are_dominant: bool = False
 
 
 class HistoryOrgasmMonthOut(BaseModel):
@@ -1747,6 +1770,8 @@ class HistoryOrgasmReportOut(BaseModel):
     selected_tags: list[str]
     partners: list[HistoryOrgasmPartnerOut]
     note: str
+    has_ruined_orgasms: bool = True
+    you_are_dominant: bool = False
 
 
 class HistorySessionsReportOut(BaseModel):
@@ -1798,10 +1823,14 @@ class HistoryChastityStatsOut(BaseModel):
 class HistoryWeeklyOut(BaseModel):
     dynamic_name: str
     days: int
+    span_days: int = 0
+    span_label: str = ""
     comparison_label: str
     partners: list[HistoryPartnerSummary]
     weekly_buckets: list[HistoryWeekBucket]
     chastity_any_enabled: bool
+    has_ruined_orgasms: bool = True
+    you_are_dominant: bool = False
 
 
 class ChastityLockupStart(BaseModel):
@@ -1811,6 +1840,8 @@ class ChastityLockupStart(BaseModel):
     planned_end_at: datetime | None = None
     show_planned_end: bool = False
     tags: list[str] = Field(default_factory=list)
+    client_event_id: str | None = Field(default=None, max_length=64)
+    updated_at: datetime | None = None
 
 
 class ChastityLockupEnd(BaseModel):
@@ -1819,6 +1850,8 @@ class ChastityLockupEnd(BaseModel):
     tags: list[str] | None = None
     # unlocked | released_orgasm | released_timer
     ended_kind: Literal["unlocked", "released_orgasm", "released_timer"] = "released_orgasm"
+    client_event_id: str | None = Field(default=None, max_length=64)
+    updated_at: datetime | None = None
 
 
 class ChastityTimerExtend(BaseModel):
@@ -1889,12 +1922,16 @@ class ChastityBreakCreate(BaseModel):
     ended_at: datetime | None = None
     note: str = Field(default="", max_length=500)
     tags: list[str] = Field(default_factory=list)
+    client_event_id: str | None = Field(default=None, max_length=64)
+    updated_at: datetime | None = None
 
 
 class ChastityBreakFinish(BaseModel):
     ended_at: datetime | None = None
     break_type: str | None = None
     break_reason: str = Field(default="", max_length=255)
+    client_event_id: str | None = Field(default=None, max_length=64)
+    updated_at: datetime | None = None
 
 
 class ChastityBreakUpdate(BaseModel):
@@ -2121,6 +2158,8 @@ class GearCatalogItemOut(BaseModel):
     owned: bool = False
     want: bool = False
     inventory_id: str | None = None
+    has_image: bool = False
+    art_key: str = ""
 
 
 class GearInventoryItemOut(BaseModel):
@@ -2134,6 +2173,8 @@ class GearInventoryItemOut(BaseModel):
     is_custom: bool = False
     tier: str = "common"
     created_at: datetime
+    has_image: bool = False
+    art_key: str = ""
 
     class Config:
         from_attributes = True
@@ -2247,7 +2288,7 @@ class WebPlayAppOut(BaseModel):
 
 
 class VideoCallControls(BaseModel):
-    sensor: bool = False
+    sensor: bool = True
     red_light: bool = False
     mute_audio: bool = False
     demand_camera: bool = False
@@ -2339,12 +2380,31 @@ class InstructorConfigOut(BaseModel):
     orgasms_max: int = 1
     grip_adjustments: bool = True
     initial_grip: int = 3
-    default_style: str = "dominant"
+    grips: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4, 5, 6])
+    default_style: str = "fullStroke"
     media_kinds: list[str] = Field(default_factory=lambda: ["picture", "gif", "video"])
     tasks: list[str] = Field(default_factory=list)
     packs: dict[str, bool] = Field(default_factory=dict)
     playlists: list[str] = Field(default_factory=list)
+    media_tags: list[str] = Field(default_factory=list)
     include_chat_vault: bool = False
+    hide_settings: bool = True
+    allow_milking: bool = False
+    milking_min: int = 60
+    milking_max: int = 180
+    opening_milk_sec: int = 0
+    edge_limit_sec: int = 60
+    edge_hold_sec: int = 10
+    edge_fail_sec: int = 20
+    edge_failures: list[str] = Field(default_factory=list)
+    breath_sec: int = 20
+    exercise_reps: int = 20
+    cold_plunge_sec: int = 30
+    cold_shower_sec: int = 60
+    pose_sec: int = 45
+    orgasm_choice: str = "all"
+    sm_custom: str = ""
+    ending_marbles: list[str] = Field(default_factory=list)
 
 
 class InstructorConfigUpdate(BaseModel):
@@ -2375,17 +2435,38 @@ class InstructorConfigUpdate(BaseModel):
     orgasms_max: int | None = Field(default=None, ge=0, le=10)
     grip_adjustments: bool | None = None
     initial_grip: int | None = Field(default=None, ge=0, le=6)
+    grips: list[int] | None = None
     default_style: str | None = Field(default=None, max_length=24)
     media_kinds: list[str] | None = None
     tasks: list[str] | None = None
     packs: dict[str, bool] | None = None
     playlists: list[str] | None = None
+    media_tags: list[str] | None = None
     include_chat_vault: bool | None = None
+    hide_settings: bool | None = None
+    allow_milking: bool | None = None
+    milking_min: int | None = Field(default=None, ge=10, le=900)
+    milking_max: int | None = Field(default=None, ge=10, le=900)
+    opening_milk_sec: int | None = Field(default=None, ge=0, le=900)
+    edge_limit_sec: int | None = Field(default=None, ge=0, le=600)
+    edge_hold_sec: int | None = Field(default=None, ge=0, le=600)
+    edge_fail_sec: int | None = Field(default=None, ge=5, le=300)
+    edge_failures: list[str] | None = None
+    breath_sec: int | None = Field(default=None, ge=5, le=180)
+    exercise_reps: int | None = Field(default=None, ge=1, le=200)
+    cold_plunge_sec: int | None = Field(default=None, ge=1, le=600)
+    cold_shower_sec: int | None = Field(default=None, ge=1, le=600)
+    pose_sec: int | None = Field(default=None, ge=5, le=600)
+    orgasm_choice: str | None = Field(default=None, max_length=16)
+    sm_custom: str | None = Field(default=None, max_length=80)
+    ending_marbles: list[str] | None = None
 
 
 class InstructorCommandOut(BaseModel):
     type: str
     id: str = ""
+    task: str = ""
+    label: str = ""
     deadline_ms: int = 0
     issued_ms: int = 0
 
@@ -2408,9 +2489,15 @@ class InstructorLiveOut(BaseModel):
     media_index: int = 0
     media_seq: int = 0
     media_until: int = 0
+    media_loops: int = 0
+    replay_seq: int = 0
     beat_speed: float = 1.0
     playing: bool = False
     sub_ready: bool = False
+    sub_away: bool = False
+    cooldown: bool = False
+    opener_done: bool = False
+    game_remain_ms: int = 0
     command: InstructorCommandOut | None = None
     command_event: InstructorCommandEventOut | None = None
     want_camera: bool = False
@@ -2419,6 +2506,12 @@ class InstructorLiveOut(BaseModel):
     cameras: list[dict] = Field(default_factory=list)
     recording: str = "off"
     beat_epoch_ms: int = 0
+    invite: bool = False
+    grip: int | None = None
+    script_text: str = ""
+    script_stroke: bool = True
+    belt: dict | None = None
+    last_game: dict | None = None
 
 
 class InstructorLiveUpdate(BaseModel):
@@ -2430,9 +2523,16 @@ class InstructorLiveUpdate(BaseModel):
     beat_speed: float | None = Field(default=None, ge=0.1, le=8)
     playing: bool | None = None
     sub_ready: bool | None = None
+    sub_away: bool | None = None
+    cooldown: bool | None = None
+    opener_done: bool | None = None
+    game_remain_ms: int | None = Field(default=None, ge=0, le=20_000_000)
     media_index: int | None = Field(default=None, ge=0)
     media_until: int | None = Field(default=None, ge=0)
     advance_media: bool | None = None
+    media_loops: int | None = Field(default=None, ge=0, le=99)
+    consume_loop: bool | None = None
+    expect_seq: int | None = Field(default=None, ge=0)
     command: InstructorCommandOut | None = None
     command_ack: bool | None = None
     command_failed: bool | None = None
@@ -2446,6 +2546,12 @@ class InstructorLiveUpdate(BaseModel):
     cameras: list[dict] | None = None
     recording: str | None = Field(default=None, max_length=12)
     beat_epoch_ms: int | None = Field(default=None, ge=0)
+    invite: bool | None = None
+    grip: int | None = Field(default=None, ge=0, le=6)
+    script_text: str | None = Field(default=None, max_length=160)
+    script_stroke: bool | None = None
+    belt: dict | None = None
+    last_game: dict | None = None
 
 
 class InstructorSessionCreate(BaseModel):

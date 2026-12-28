@@ -21,6 +21,7 @@ from ..schemas import (
     VideoSignalIn,
     VideoSignalOut,
 )
+from ..services.app_presence import is_open
 from ..services.push import notify_call_push_async
 from ..services.settings_policy import is_dominant
 
@@ -29,7 +30,7 @@ router = APIRouter(prefix="/dynamics", tags=["video"])
 RING_TIMEOUT_SEC = 90
 SIGNAL_KINDS = frozenset({"offer", "answer", "ice", "hangup"})
 DEFAULT_CONTROLS = {
-    "sensor": False,
+    "sensor": True,
     "red_light": False,
     "mute_audio": False,
     "demand_camera": False,
@@ -213,17 +214,19 @@ def start_video_call(
     db.add(call)
     db.commit()
     db.refresh(call)
-    background_tasks.add_task(
-        notify_call_push_async,
-        dynamic_id=dynamic_id,
-        sender_membership_id=membership.id,
-        title="Camera on" if payload.demand_camera else "Incoming video call",
-        body=(
-            f"{membership.display_name or 'Partner'} turned your camera on"
-            if payload.demand_camera
-            else f"{membership.display_name or 'Partner'} is calling"
-        ),
-    )
+    in_app = payload.demand_camera and is_open(partner.id)
+    if not in_app:
+        background_tasks.add_task(
+            notify_call_push_async,
+            dynamic_id=dynamic_id,
+            sender_membership_id=membership.id,
+            title="Camera on" if payload.demand_camera else "Incoming video call",
+            body=(
+                f"{membership.display_name or 'Partner'} turned your camera on"
+                if payload.demand_camera
+                else f"{membership.display_name or 'Partner'} is calling"
+            ),
+        )
     return _call_out(db, call, membership)
 
 
@@ -283,16 +286,18 @@ def update_video_controls(
     db: Annotated[Session, Depends(get_db)],
 ) -> VideoCallOut:
     membership = get_membership(dynamic_id, user, db)
-    if not is_dominant(membership):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the keyholder can change call controls",
-        )
     call = _get_party_call(db, dynamic_id, call_id, membership)
     if call.status == "ended":
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="Call already ended")
     controls = _parse_controls(call.controls_json)
     updates = payload.model_dump(exclude_unset=True)
+    if not is_dominant(membership):
+        extra = set(updates) - {"sensor"}
+        if extra or "sensor" not in updates:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the keyholder can change call controls",
+            )
     for key, value in updates.items():
         if key not in DEFAULT_CONTROLS:
             continue
