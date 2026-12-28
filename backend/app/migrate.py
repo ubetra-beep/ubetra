@@ -1450,7 +1450,34 @@ def run_migrations() -> None:
     if "task_completed_history_days" not in dynamic_cols:
       conn.execute(text("ALTER TABLE dynamics ADD COLUMN task_completed_history_days INTEGER DEFAULT 9"))
     if "ml_censor_mode" not in dynamic_cols:
-      conn.execute(text("ALTER TABLE dynamics ADD COLUMN ml_censor_mode VARCHAR(16) DEFAULT 'off'"))
+      conn.execute(text("ALTER TABLE dynamics ADD COLUMN ml_censor_mode VARCHAR(16) DEFAULT 'client'"))
+    # One-time: old default was off. Flip remaining off/empty rows to on-device client.
+    # Later deliberate "off" choices stay off because this runs only once.
+    try:
+      conn.execute(
+        text(
+          "CREATE TABLE IF NOT EXISTS ubetra_migrations ("
+          "name VARCHAR(120) PRIMARY KEY, applied_at DATETIME)"
+        )
+      )
+      censor_done = conn.execute(
+        text("SELECT 1 FROM ubetra_migrations WHERE name = 'ml_censor_default_client_v1' LIMIT 1")
+      ).fetchone()
+      if not censor_done:
+        conn.execute(
+          text(
+            "UPDATE dynamics SET ml_censor_mode = 'client' "
+            "WHERE ml_censor_mode IS NULL OR ml_censor_mode = '' OR ml_censor_mode = 'off'"
+          )
+        )
+        conn.execute(
+          text(
+            "INSERT OR IGNORE INTO ubetra_migrations (name, applied_at) "
+            "VALUES ('ml_censor_default_client_v1', CURRENT_TIMESTAMP)"
+          )
+        )
+    except Exception:
+      pass
     if "training_regimen_state" not in dynamic_cols:
       conn.execute(text("ALTER TABLE dynamics ADD COLUMN training_regimen_state TEXT DEFAULT ''"))
     if "instructor_config" not in dynamic_cols:

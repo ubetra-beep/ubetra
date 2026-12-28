@@ -198,6 +198,7 @@ import java.net.URL;
 import com.ubetra.appupdater.UbetraAppUpdaterPlugin;
 import com.ubetra.healthconnect.UbetraHealthConnectPlugin;
 import com.ubetra.localstore.UbetraLocalStorePlugin;
+import com.ubetra.smartcensor.UbetraSmartCensorPlugin;
 
 public class MainActivity extends BridgeActivity {
   @Override
@@ -206,6 +207,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(UbetraMediaPlugin.class);
     registerPlugin(UbetraLocalStorePlugin.class);
     registerPlugin(UbetraAppUpdaterPlugin.class);
+    registerPlugin(UbetraSmartCensorPlugin.class);
     super.onCreate(savedInstanceState);
     createChannels();
     attachDownloadListener();
@@ -377,6 +379,8 @@ if [[ -f "$MANIFEST" ]]; then
     'android.permission.FLASHLIGHT' \
     'android.permission.FOREGROUND_SERVICE' \
     'android.permission.FOREGROUND_SERVICE_SPECIAL_USE' \
+    'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION' \
+    'android.permission.SYSTEM_ALERT_WINDOW' \
     'android.permission.RECEIVE_BOOT_COMPLETED' \
     'android.permission.health.READ_SLEEP' \
     'android.permission.health.READ_MENSTRUATION' \

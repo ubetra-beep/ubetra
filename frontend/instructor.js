@@ -1010,6 +1010,41 @@
       } else {
         stage.appendChild(el("img", { className: "instructor-media", alt: item.name || "media", src: href }));
       }
+      attachInstructorCensor();
+    }
+    let instructorCensor = null;
+    let instructorCensorStatus = null;
+    async function attachInstructorCensor() {
+      if (isDom) return;
+      const apiCensor = global.UbetraCensor;
+      if (!apiCensor?.startDisplayCensor) return;
+      if (!instructorCensorStatus) {
+        instructorCensorStatus = el("p", { className: "video-censor-status" }, "Smart censor: loading…");
+        stageWrap.appendChild(instructorCensorStatus);
+      }
+      try {
+        const mode = await apiCensor.currentMlCensorMode(dynamicId);
+        if (!apiCensor.shouldEnableSubCensor(mode)) {
+          instructorCensorStatus.textContent = mode === "off" ? "Smart censor: off" : "Smart censor: unavailable on this device";
+          instructorCensor?.stop?.();
+          instructorCensor = null;
+          return;
+        }
+        if (instructorCensor) return;
+        instructorCensor = apiCensor.startDisplayCensor(null, {
+          sourceFn: () => stage.querySelector("video.instructor-media, img.instructor-media, video, img"),
+          enabledFn: () => overlayOpen && !closed,
+          onStatus: ({ state, reason }) => {
+            if (!instructorCensorStatus) return;
+            if (state === "loading") instructorCensorStatus.textContent = "Smart censor: loading…";
+            else if (state === "active") instructorCensorStatus.textContent = `Smart censor: active${reason ? ` — ${reason}` : ""}`;
+            else instructorCensorStatus.textContent = `Smart censor: unavailable${reason ? ` — ${reason}` : ""}`;
+          },
+        });
+        stageWrap.appendChild(instructorCensor.canvas);
+      } catch (err) {
+        instructorCensorStatus.textContent = `Smart censor: unavailable — ${err?.message || "could not start"}`;
+      }
     }
     let endBusy = false;
     let advanceHoldUntil = 0;
@@ -2981,6 +3016,8 @@
       window.removeEventListener("pagehide", onPageHide);
       if (!isDom && !liveState.force_end) await markAway();
       closed = true;
+      instructorCensor?.stop?.();
+      instructorCensor = null;
       playing = false;
       if (previewTimer) clearTimeout(previewTimer);
       gen += 1;

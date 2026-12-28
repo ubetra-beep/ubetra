@@ -15,7 +15,8 @@
     "@capacitor/push-notifications": "^7.0.7",
     "@ubetra/app-updater": "file:plugins/ubetra-app-updater",
     "@ubetra/health-connect": "file:plugins/ubetra-health-connect",
-    "@ubetra/local-store": "file:plugins/ubetra-local-store"
+    "@ubetra/local-store": "file:plugins/ubetra-local-store",
+    "@ubetra/smart-censor": "file:plugins/ubetra-smart-censor"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.11"

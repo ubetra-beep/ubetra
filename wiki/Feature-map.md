@@ -72,7 +72,7 @@ flowchart TB
 | Assistant Apply cards | Tasks, standing targets, gift goals, features, punishments | Confirm-to-apply; grants ask/session/always/deny; change log |
 | Encrypted chat | Chat only | Does **not** encrypt vault/tracking DB rows |
 | Tasks due + push settings | Device notifications | Dom-controlled lead time |
-| Video / Instructor | Smart censor | Dom-controlled `video.ml_censor_mode` |
+| Video / Instructor | Smart censor | Either partner can set `video.ml_censor_mode` (default `client`) |
 | Training regimen | Tasks | Creates real recurring task lists |
 | Acts | Playtime | Unlocks after interview + submitted CK |
 | Manga | AI tools `manga_script` / `manga_image` | **Always** includes tracking in context today |

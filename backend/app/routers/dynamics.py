@@ -418,7 +418,7 @@ def get_dynamic_policy(
         task_reminder_offsets=snap.get("task_reminder_offsets", [15]),
         task_complete_notify=snap.get("task_complete_notify", True),
         task_completed_history_days=int(snap.get("task_completed_history_days", 9) or 9),
-        ml_censor_mode=snap.get("ml_censor_mode", "off"),
+        ml_censor_mode=snap.get("ml_censor_mode", "client"),
     )
 
 
@@ -462,7 +462,6 @@ def update_dynamic_policy(
             payload.task_reminder_offsets,
             payload.task_complete_notify,
             payload.task_completed_history_days,
-            payload.ml_censor_mode,
         )
     )
     if other_fields and not can_manage_settings(db, membership, dynamic):

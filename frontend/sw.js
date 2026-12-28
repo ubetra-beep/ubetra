@@ -1,4 +1,4 @@
-const CACHE = "ubetra-v243";
+const CACHE = "ubetra-v244";
 const ASSETS = [
   "/",
   "/assets/styles.css",
@@ -6,6 +6,10 @@ const ASSETS = [
   "/assets/desktop.js",
   "/assets/instructor.js",
   "/assets/assistant-domme.js",
+  "/assets/vendor/tfjs/tf.min.js",
+  "/assets/vendor/nsfwjs/nsfwjs.min.js",
+  "/assets/vendor/nsfw-model/model.json",
+  "/assets/vendor/nsfw-model/group1-shard1of1",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",

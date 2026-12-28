@@ -30,7 +30,7 @@ router = APIRouter(prefix="/dynamics", tags=["video"])
 RING_TIMEOUT_SEC = 90
 SIGNAL_KINDS = frozenset({"offer", "answer", "ice", "hangup"})
 DEFAULT_CONTROLS = {
-    "sensor": True,
+    "sensor": False,
     "red_light": False,
     "mute_audio": False,
     "demand_camera": False,
@@ -286,18 +286,16 @@ def update_video_controls(
     db: Annotated[Session, Depends(get_db)],
 ) -> VideoCallOut:
     membership = get_membership(dynamic_id, user, db)
+    if not is_dominant(membership):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the keyholder can change call controls",
+        )
     call = _get_party_call(db, dynamic_id, call_id, membership)
     if call.status == "ended":
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="Call already ended")
     controls = _parse_controls(call.controls_json)
     updates = payload.model_dump(exclude_unset=True)
-    if not is_dominant(membership):
-        extra = set(updates) - {"sensor"}
-        if extra or "sensor" not in updates:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the keyholder can change call controls",
-            )
     for key, value in updates.items():
         if key not in DEFAULT_CONTROLS:
             continue

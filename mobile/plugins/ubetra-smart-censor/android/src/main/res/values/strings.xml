@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="smart_censor_accessibility_desc">Lets UBETRA see which app is in front and draw on-device Smart censor covers. Screen images stay on this phone.</string>
+  <string name="smart_censor_channel">Smart censor</string>
+</resources>

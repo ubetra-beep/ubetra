@@ -1,4 +1,4 @@
-"""On-device Sensor defaults on, and the submissive can toggle it without approval."""
+"""Smart censor defaults to on-device and either partner can change it."""
 from __future__ import annotations
 
 import json
@@ -55,74 +55,65 @@ def main() -> None:
     dom = req(
         "POST",
         "/auth/register",
-        {"username": f"sensordom{stamp}", "email": f"sensor-dom-{stamp}@example.com", "password": "secret12"},
+        {"username": f"censordom{stamp}", "email": f"censor-dom-{stamp}@example.com", "password": "secret12"},
     )
     sub = req(
         "POST",
         "/auth/register",
-        {"username": f"sensorsub{stamp}", "email": f"sensor-sub-{stamp}@example.com", "password": "secret12"},
+        {"username": f"censorsub{stamp}", "email": f"censor-sub-{stamp}@example.com", "password": "secret12"},
     )
-    dyn = req("POST", "/dynamics", {"name": "Sensor dynamic", "role": "dominant"}, token=dom["access_token"])
+    dyn = req("POST", "/dynamics", {"name": "Censor dynamic", "role": "dominant"}, token=dom["access_token"])
+    policy = req("GET", f"/dynamics/{dyn['id']}/policy", token=dom["access_token"])
+    assert policy["ml_censor_mode"] == "client", policy
+    print("new dynamics default smart censor to client")
+
     req(
         "POST",
         "/dynamics/join",
         {"invite_code": dyn["invite_code"], "role": "submissive"},
         token=sub["access_token"],
     )
-    call = req("POST", f"/dynamics/{dyn['id']}/video/calls", {}, token=dom["access_token"])
-    assert call["controls"]["sensor"] is True, call["controls"]
-    print("new calls start with the on-device sensor on")
+    sub_policy = req("GET", f"/dynamics/{dyn['id']}/policy", token=sub["access_token"])
+    assert sub_policy["can_manage_settings"] is False, sub_policy
+    assert "video.ml_censor_mode" not in (sub_policy.get("locked_setting_keys") or []), sub_policy
+    print("smart censor is not a locked keyholder setting")
 
-    accepted = req(
-        "POST",
-        f"/dynamics/{dyn['id']}/video/calls/{call['id']}/accept",
-        {},
+    updated = req(
+        "PATCH",
+        f"/dynamics/{dyn['id']}/policy",
+        {"ml_censor_mode": "off"},
         token=sub["access_token"],
     )
-    assert accepted["controls"]["sensor"] is True, accepted["controls"]
-
-    turned_off = req(
+    assert updated["ml_censor_mode"] == "off", updated
+    restored = req(
         "PATCH",
-        f"/dynamics/{dyn['id']}/video/calls/{call['id']}/controls",
-        {"sensor": False},
+        f"/dynamics/{dyn['id']}/policy",
+        {"ml_censor_mode": "client"},
         token=sub["access_token"],
     )
-    assert turned_off["controls"]["sensor"] is False, turned_off["controls"]
-    print("submissive can turn the sensor off")
+    assert restored["ml_censor_mode"] == "client", restored
+    print("submissive can change smart censor without approval")
 
-    turned_on = req(
+    req(
         "PATCH",
-        f"/dynamics/{dyn['id']}/video/calls/{call['id']}/controls",
-        {"sensor": True},
-        token=sub["access_token"],
-    )
-    assert turned_on["controls"]["sensor"] is True, turned_on["controls"]
-    print("submissive can turn the sensor on without keyholder approval")
-
-    denied = req(
-        "PATCH",
-        f"/dynamics/{dyn['id']}/video/calls/{call['id']}/controls",
-        {"red_light": True},
+        f"/dynamics/{dyn['id']}/policy",
+        {"task_push_enabled": False},
         token=sub["access_token"],
         expect=403,
     )
-    assert denied.get("status") == 403 or "keyholder" in str(denied.get("detail", "")).lower(), denied
-    print("submissive still cannot change other call controls")
+    print("submissive still cannot change keyholder task settings")
 
-    keyholder = req(
-        "PATCH",
-        f"/dynamics/{dyn['id']}/video/calls/{call['id']}/controls",
-        {"sensor": False, "red_light": True},
-        token=dom["access_token"],
-    )
-    assert keyholder["controls"]["sensor"] is False, keyholder["controls"]
-    assert keyholder["controls"]["red_light"] is True, keyholder["controls"]
-    print("keyholder can still change sensor and other controls")
+    call = req("POST", f"/dynamics/{dyn['id']}/video/calls", {}, token=dom["access_token"])
+    assert call["controls"]["sensor"] is False, call["controls"]
+    print("video Sensor stays off by default")
 
     js = urllib.request.urlopen(BASE + "/assets/app.js", timeout=30).read().decode("utf-8", "replace")
-    assert "Sensor on" in js and "paintVideoSensorButton" in js, "sub sensor toggle missing from app.js"
-    print("frontend sensor toggle ok")
-    print("video sensor tests passed")
+    assert "/assets/vendor/nsfw-model/" in js, "vendored censor model path missing"
+    assert "cdn.jsdelivr.net/npm/nsfwjs" not in js, "censor still loads nsfwjs from the CDN"
+    model = urllib.request.urlopen(BASE + "/assets/vendor/nsfw-model/model.json", timeout=30)
+    assert model.status == 200
+    print("vendored censor model is served")
+    print("smart censor tests passed")
 
 
 if __name__ == "__main__":

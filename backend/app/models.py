@@ -314,7 +314,7 @@ class Dynamic(Base):
     # How many days of completed tasks the Tasks screen lists
     task_completed_history_days: Mapped[int] = mapped_column(Integer, default=9)
     # off | auto | client | cuda — smart censor on the sub's display only
-    ml_censor_mode: Mapped[str] = mapped_column(String(16), default="off")
+    ml_censor_mode: Mapped[str] = mapped_column(String(16), default="client")
     # When True, only the keyholder can clear chat history
     chat_clear_dom_only: Mapped[bool] = mapped_column(Boolean, default=False)
     # When False, only the keyholder can delete temporary unlock log entries
