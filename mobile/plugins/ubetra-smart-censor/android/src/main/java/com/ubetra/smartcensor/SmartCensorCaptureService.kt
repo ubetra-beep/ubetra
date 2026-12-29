@@ -45,6 +45,7 @@ class SmartCensorCaptureService : Service() {
     private var captureHandler: Handler? = null
     private val main = Handler(Looper.getMainLooper())
     private val readerLock = Any()
+    private var loggedFirstFrame = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -266,8 +267,14 @@ class SmartCensorCaptureService : Service() {
             return try {
                 val plane = image.planes[0]
                 val buffer = plane.buffer
+                buffer.rewind()
                 val pixelStride = plane.pixelStride
                 val rowStride = plane.rowStride
+                if (pixelStride <= 0) return null
+                if (!loggedFirstFrame) {
+                    loggedFirstFrame = true
+                    Log.i(TAG, "First projection frame: " + image.width + "x" + image.height + " pixelStride=" + pixelStride + " rowStride=" + rowStride)
+                }
                 val rowPadding = rowStride - pixelStride * image.width
                 val bitmap = Bitmap.createBitmap(
                     image.width + rowPadding / pixelStride,

@@ -89,6 +89,18 @@ class UbetraSmartCensorPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun testCensor(call: PluginCall) {
+        Thread {
+            try {
+                val res = SmartCensorEngine.runSelfTest(context)
+                call.resolve(res)
+            } catch (t: Throwable) {
+                call.resolve(JSObject().put("ok", false).put("error", SmartCensorCaptureService.describe(t)))
+            }
+        }.start()
+    }
+
+    @PluginMethod
     fun requestNotifications(call: PluginCall) {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissionForAlias("notifications", call, "afterNotify")
@@ -152,6 +164,16 @@ class UbetraSmartCensorPlugin : Plugin() {
             .put("sensitivity", SmartCensorStore.sensitivity(context))
             .put("denyPackages", deny)
             .put("reason", reason)
+            .put("lastError", lastError)
+            .put("modelLoaded", SmartCensorEngine.modelLoaded)
+            .put("framesProcessed", SmartCensorEngine.framesProcessed)
+            .put("detectionsCount", SmartCensorEngine.detectionsCount)
+            .put("lastScores", SmartCensorEngine.lastScores)
+            .put("lastFrameSource", SmartCensorEngine.lastFrameSource)
+            .put("lastFrameSize", SmartCensorEngine.lastFrameSize)
+            .put("lastBoxCount", SmartCensorEngine.lastBoxCount)
+            .put("overlayAttached", SmartCensorEngine.overlayAttached())
+            .put("overlayType", SmartCensorEngine.overlayTypeName())
     }
 
     private fun accessibilityEnabled(): Boolean {
