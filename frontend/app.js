@@ -3966,6 +3966,9 @@ function buildPhoneCensorCard() {
   const toggle = el("input", { type: "checkbox" });
   const sensitivity = el("input", { type: "range", min: "1", max: "10", value: "6" });
   const denyList = el("textarea", { rows: "3", placeholder: "Optional package names to skip, one per line (e.g. com.android.chrome)" });
+  const bandHold = el("input", { type: "number", min: "0.3", max: "10", step: "0.1", value: "1.5" });
+  const bandPadding = el("input", { type: "number", min: "0", max: "25", step: "1", value: "4" });
+  const fullScreenUnsure = el("input", { type: "checkbox" });
   const card = el("div", { className: "card stack", id: "phone-censor-card" }, [
     el("h2", {}, "Smart censor (phone-wide)"),
     el("p", { className: "muted" }, "On the Android app, UBETRA can watch the screen on this phone, detect adult images on-device, and cover them. Frames never leave the phone. Either partner can turn this on; it follows the Smart censor mode above and does not need keyholder approval."),
@@ -3991,6 +3994,9 @@ function buildPhoneCensorCard() {
     toggle.checked = !!info.enabled;
     sensitivity.value = String(info.sensitivity || 6);
     denyList.value = (info.denyPackages || []).join("\n");
+    bandHold.value = String(((info.bandHoldMs ?? 1500) / 1000));
+    bandPadding.value = String(info.bandPadding ?? 4);
+    fullScreenUnsure.checked = !!info.fullScreenWhenUnsure;
     const state = info.paused ? "paused" : (info.running ? "active" : (info.enabled ? "missing permission" : "off"));
     status.textContent = `Status: ${state}${info.reason ? ` — ${info.reason}` : ""}`;
     const row = (title, granted, onOpen, help) => el("div", { className: "perm-row" }, [
@@ -4008,6 +4014,10 @@ function buildPhoneCensorCard() {
       row("3. Screen capture", !!info.capture, () => plugin.requestCapture?.(), "Android asks once to share the screen. Used only on this phone."),
       row("4. Display over other apps", !!info.overlay || !!info.accessibility, () => plugin.openOverlaySettings?.(), "Needed only if the accessibility overlay is unavailable."),
       el("label", {}, ["Sensitivity", sensitivity]),
+      el("label", {}, ["Band hold time (seconds)", bandHold]),
+      el("p", { className: "muted" }, "After you scroll or move to another page, a cover band stays this long before it fades away. While a video or page has not changed, the band stays."),
+      el("label", {}, ["Band padding (% of screen height)", bandPadding]),
+      el("label", { className: "checkbox-label" }, [fullScreenUnsure, " Full screen when unsure"]),
       el("label", {}, ["Skip these apps", denyList]),
       el("div", { className: "row wrap" }, [
         el("button", {
@@ -4018,6 +4028,9 @@ function buildPhoneCensorCard() {
               await plugin.configure?.({
                 sensitivity: Number(sensitivity.value || 6),
                 denyPackages: denyList.value.split(/\s+/).map((s) => s.trim()).filter(Boolean),
+                bandHoldMs: Math.round(Math.min(10, Math.max(0.3, Number(bandHold.value || 1.5))) * 1000),
+                bandPadding: Math.round(Math.min(25, Math.max(0, Number(bandPadding.value || 4)))),
+                fullScreenWhenUnsure: !!fullScreenUnsure.checked,
               });
               if (toggle.checked) await plugin.start?.();
               else await plugin.stop?.();
