@@ -197,6 +197,9 @@ def run_job(
 ) -> dict:
     started = time.time()
     dest_dir = job_output_dir(spec, output_root)
+    if dry_run:
+        dest_dir = dest_dir / "dry-run"
+        dest_dir.mkdir(parents=True, exist_ok=True)
     work = WORK_DIR / dest_dir.name
     work.mkdir(parents=True, exist_ok=True)
     script_path = work / "job.py"
