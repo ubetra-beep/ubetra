@@ -129,7 +129,8 @@ class UbetraSmartCensorPlugin : Plugin() {
         val overlay = Settings.canDrawOverlays(context)
         val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled()
         val running = enabled && !paused && accessibility && (capture || Build.VERSION.SDK_INT >= 30)
-        val reason = when {
+        val lastError = SmartCensorStore.lastError(context)
+        val reason = if (lastError.isNotBlank() && enabled) lastError else when {
             !enabled -> "Off"
             paused -> "Paused"
             !notifications -> "Allow notifications"

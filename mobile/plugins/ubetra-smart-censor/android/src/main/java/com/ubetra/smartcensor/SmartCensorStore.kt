@@ -23,6 +23,9 @@ object SmartCensorStore {
         prefs(ctx).edit().putStringSet("deny", packages.map { it.trim() }.filter { it.isNotEmpty() }.toSet()).apply()
     }
 
+    fun lastError(ctx: Context): String = prefs(ctx).getString("lastError", "") ?: ""
+    fun setLastError(ctx: Context, value: String) = prefs(ctx).edit().putString("lastError", value).apply()
+
     fun threshold(ctx: Context): Float {
         // 1 = strict/low coverage, 10 = more sensitive. Maps to 0.72 .. 0.32
         val s = sensitivity(ctx)

@@ -15,6 +15,16 @@ class SmartCensorOverlay(private val context: Context) {
     private var view: CoverView? = null
 
     fun show(boxes: List<CensorBox>, frameWidth: Int, frameHeight: Int) {
+        try {
+            showInternal(boxes, frameWidth, frameHeight)
+        } catch (t: Throwable) {
+            // Missing overlay permission or a dead accessibility window must not crash the app.
+            android.util.Log.w("UbetraSmartCensor", "Could not show censor overlay", t)
+            view = null
+        }
+    }
+
+    private fun showInternal(boxes: List<CensorBox>, frameWidth: Int, frameHeight: Int) {
         val cover = view ?: CoverView(context).also { created ->
             val type = overlayType()
             val params = WindowManager.LayoutParams(
