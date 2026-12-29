@@ -3,12 +3,14 @@ package com.ubetra.smartcensor
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
 import android.os.Build
+import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import java.util.concurrent.Executors
 
 class SmartCensorAccessibilityService : AccessibilityService() {
     companion object {
+        private const val TAG = "UbetraSmartCensor"
         @Volatile
         var instance: SmartCensorAccessibilityService? = null
         @Volatile
@@ -18,39 +20,78 @@ class SmartCensorAccessibilityService : AccessibilityService() {
     private val shotExecutor = Executors.newSingleThreadExecutor()
 
     override fun onServiceConnected() {
+        try {
+            super.onServiceConnected()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Accessibility super.onServiceConnected failed", t)
+        }
         instance = this
-        SmartCensorEngine.ensureRunning(this)
+        try {
+            SmartCensorEngine.ensureRunning(this)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Could not start Smart censor from accessibility service", t)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val pkg = event?.packageName?.toString().orEmpty()
-        if (pkg.isNotBlank()) foregroundPackage = pkg
+        try {
+            val pkg = event?.packageName?.toString().orEmpty()
+            if (pkg.isNotBlank()) foregroundPackage = pkg
+        } catch (t: Throwable) {
+            Log.w(TAG, "Accessibility event failed", t)
+        }
     }
 
     override fun onInterrupt() {}
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        try {
+            shotExecutor.shutdownNow()
+        } catch (_: Throwable) {
+        }
         super.onDestroy()
     }
 
+    /** Fallback capture when MediaProjection is not running. Never throws. */
     fun captureFallback(callback: (Bitmap?) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             callback(null)
             return
         }
-        takeScreenshot(Display.DEFAULT_DISPLAY, shotExecutor, object : TakeScreenshotCallback {
-            override fun onSuccess(screenshot: ScreenshotResult) {
-                val hardware = screenshot.hardwareBuffer
-                val colorSpace = screenshot.colorSpace
-                val bitmap = Bitmap.wrapHardwareBuffer(hardware, colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
-                hardware.close()
-                callback(bitmap)
-            }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, shotExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    var bitmap: Bitmap? = null
+                    try {
+                        val hardware = screenshot.hardwareBuffer
+                        val colorSpace = screenshot.colorSpace
+                        bitmap = Bitmap.wrapHardwareBuffer(hardware, colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
+                        hardware.close()
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Screenshot conversion failed", t)
+                        bitmap = null
+                    }
+                    try {
+                        callback(bitmap)
+                    } catch (_: Throwable) {
+                    }
+                }
 
-            override fun onFailure(errorCode: Int) {
+                override fun onFailure(errorCode: Int) {
+                    try {
+                        callback(null)
+                    } catch (_: Throwable) {
+                    }
+                }
+            })
+        } catch (t: Throwable) {
+            Log.w(TAG, "Accessibility screenshot failed", t)
+            try {
                 callback(null)
+            } catch (_: Throwable) {
             }
-        })
+        }
     }
 }
+

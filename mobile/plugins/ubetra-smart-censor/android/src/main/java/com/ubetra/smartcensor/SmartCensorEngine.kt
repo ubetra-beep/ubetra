@@ -19,10 +19,21 @@ object SmartCensorEngine {
     private var appContext: Context? = null
 
     fun ensureRunning(context: Context) {
-        appContext = context.applicationContext
-        if (!SmartCensorStore.enabled(context)) return
-        if (!looping.compareAndSet(false, true)) return
-        worker.execute { loop() }
+        try {
+            appContext = context.applicationContext
+            if (!SmartCensorStore.enabled(context)) return
+            if (!looping.compareAndSet(false, true)) return
+            worker.execute {
+                try {
+                    loop()
+                } catch (t: Throwable) {
+                    android.util.Log.e("UbetraSmartCensor", "Smart censor loop stopped", t)
+                    looping.set(false)
+                }
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("UbetraSmartCensor", "Could not start Smart censor loop", t)
+        }
     }
 
     fun stopLoop() {
@@ -39,7 +50,9 @@ object SmartCensorEngine {
         if (detector == null) {
             detector = try {
                 NsfwTfliteDetector(ctx)
-            } catch (_: Exception) {
+            } catch (t: Throwable) {
+                android.util.Log.e("UbetraSmartCensor", "Smart censor model failed to load", t)
+                SmartCensorStore.setLastError(ctx, "Detection model failed to load: " + SmartCensorCaptureService.describe(t))
                 looping.set(false)
                 return
             }
@@ -48,7 +61,8 @@ object SmartCensorEngine {
         while (looping.get()) {
             try {
                 tick(ctx)
-            } catch (_: Exception) {
+            } catch (t: Throwable) {
+                android.util.Log.w("UbetraSmartCensor", "Smart censor tick failed", t)
             }
             val delay = if (lastHash.isNotEmpty()) 320L else 450L
             try {

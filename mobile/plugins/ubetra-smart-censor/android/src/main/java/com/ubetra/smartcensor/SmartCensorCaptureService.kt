@@ -1,5 +1,6 @@
 package com.ubetra.smartcensor
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,109 +18,278 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.util.Log
 import androidx.core.app.NotificationCompat
 
+/**
+ * Foreground service that owns the MediaProjection screen capture.
+ *
+ * Android 14+ rules enforced here:
+ *  - the service is promoted to a foreground service of type mediaProjection
+ *    AFTER the user grants consent and BEFORE getMediaProjection();
+ *  - each consent token is used exactly once (never stored / reused);
+ *  - mediaProjection.registerCallback() runs BEFORE createVirtualDisplay();
+ *  - only one createVirtualDisplay() per projection; later size changes use resize();
+ *  - every failure is caught and recorded so the app shows an error instead of crashing
+ *    (a crash would also kill the accessibility service).
+ */
 class SmartCensorCaptureService : Service() {
     private var projection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var reader: ImageReader? = null
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
     private val main = Handler(Looper.getMainLooper())
+    private val readerLock = Any()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try {
+            handleStart(intent)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Smart censor service start failed", t)
+            SmartCensorStore.setLastError(this, "Screen capture failed: " + describe(t))
+            releaseProjection()
+            running = false
+            stopSelfSafely()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun handleStart(intent: Intent?) {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopSelf()
-                return START_NOT_STICKY
+                // Satisfy the foreground-service start contract even if Stop arrives first.
+                try {
+                    promoteForeground(projection != null)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Stop: foreground promotion failed", t)
+                }
+                SmartCensorStore.setEnabled(this, false)
+                SmartCensorEngine.stopLoop()
+                releaseProjection()
+                stopSelfSafely()
+                return
             }
             ACTION_PAUSE -> {
                 SmartCensorStore.setPaused(this, true)
                 SmartCensorEngine.hideOverlay()
-                startInForeground()
-                return START_STICKY
+                promoteForeground(projection != null)
+                return
             }
             ACTION_RESUME -> {
                 SmartCensorStore.setPaused(this, false)
-                startInForeground()
-                return START_STICKY
+                promoteForeground(projection != null)
+                SmartCensorEngine.ensureRunning(this)
+                return
             }
         }
-        startInForeground()
         val resultCode = intent?.getIntExtra(EXTRA_CODE, 0) ?: 0
-        val data = if (Build.VERSION.SDK_INT >= 33) {
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) {
             intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent?.getParcelableExtra(EXTRA_DATA)
         }
-        if (resultCode != 0 && data != null) {
+        // Drop the token from the start intent so it cannot be reused later.
+        intent?.removeExtra(EXTRA_DATA)
+        intent?.removeExtra(EXTRA_CODE)
+
+        if (resultCode == Activity.RESULT_OK && data != null) {
+            // Consent was just granted: become a mediaProjection foreground service first.
+            promoteForeground(true)
             startProjection(resultCode, data)
-            startInForeground()
+        } else if (projection != null) {
+            promoteForeground(true)
+        } else {
+            // No capture session (fallback mode uses accessibility screenshots).
+            promoteForeground(false)
         }
         SmartCensorEngine.ensureRunning(this)
-        return START_STICKY
     }
 
     override fun onDestroy() {
         SmartCensorEngine.stopLoop()
-        virtualDisplay?.release()
-        reader?.close()
-        projection?.stop()
-        projection = null
+        releaseProjection()
         running = false
         if (instance === this) instance = null
         super.onDestroy()
     }
 
     private fun startProjection(resultCode: Int, data: Intent) {
+        // A new consent replaces any previous session; the old token is never reused.
+        releaseProjection()
         val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = mgr.getMediaProjection(resultCode, data)
+        val proj = mgr.getMediaProjection(resultCode, data)
+            ?: throw IllegalStateException("Android did not return a screen capture session")
+        projection = proj
+
+        val callback = object : MediaProjection.Callback() {
+            override fun onStop() {
+                Log.i(TAG, "MediaProjection stopped by system or user")
+                main.post {
+                    if (projection === proj) {
+                        releaseProjection()
+                        running = false
+                        SmartCensorStore.setLastError(
+                            this@SmartCensorCaptureService,
+                            "Screen capture was stopped. Tap Screen capture to start it again.",
+                        )
+                        // Keep censoring with accessibility screenshots when available.
+                        if (SmartCensorAccessibilityService.instance == null) {
+                            stopSelfSafely()
+                        } else {
+                            try {
+                                promoteForeground(false)
+                            } catch (t: Throwable) {
+                                Log.w(TAG, "Could not switch foreground type", t)
+                            }
+                        }
+                    }
+                }
+            }
+
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                // Android 14+ single-app (partial) sharing reports the captured window size.
+                if (width <= 0 || height <= 0) return
+                main.post {
+                    if (projection === proj) resizeCapture(width, height)
+                }
+            }
+        }
+        // Must be registered before createVirtualDisplay on Android 14+.
+        proj.registerCallback(callback, main)
+        projectionCallback = callback
+
+        val thread = HandlerThread("ubetra-censor-capture").also { it.start() }
+        captureThread = thread
+        captureHandler = Handler(thread.looper)
+
         val metrics = resources.displayMetrics
         val width = metrics.widthPixels.coerceAtLeast(2)
         val height = metrics.heightPixels.coerceAtLeast(2)
         val density = metrics.densityDpi
-        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-        virtualDisplay = projection?.createVirtualDisplay(
+        val newReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
+        synchronized(readerLock) { reader = newReader }
+        virtualDisplay = proj.createVirtualDisplay(
             "ubetra-smart-censor",
             width,
             height,
             density,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader?.surface,
+            newReader.surface,
             null,
-            main,
-        )
+            captureHandler,
+        ) ?: throw IllegalStateException("Could not create the screen capture display")
         running = true
+        SmartCensorStore.setLastError(this, "")
+        Log.i(TAG, "Screen capture started " + width + "x" + height)
     }
 
-    fun latestBitmap(): Bitmap? {
-        val image = reader?.acquireLatestImage() ?: return null
-        return try {
-            val plane = image.planes[0]
-            val buffer = plane.buffer
-            val pixelStride = plane.pixelStride
-            val rowStride = plane.rowStride
-            val rowPadding = rowStride - pixelStride * image.width
-            val bitmap = Bitmap.createBitmap(
-                image.width + rowPadding / pixelStride,
-                image.height,
-                Bitmap.Config.ARGB_8888,
-            )
-            bitmap.copyPixelsFromBuffer(buffer)
-            Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height).also {
-                if (it !== bitmap) bitmap.recycle()
+    private fun resizeCapture(width: Int, height: Int) {
+        try {
+            val vd = virtualDisplay ?: return
+            val old = synchronized(readerLock) { reader }
+            if (old != null && old.width == width && old.height == height) return
+            val newReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
+            vd.resize(width, height, resources.displayMetrics.densityDpi)
+            vd.surface = newReader.surface
+            synchronized(readerLock) { reader = newReader }
+            try {
+                old?.close()
+            } catch (_: Throwable) {
             }
-        } catch (_: Exception) {
-            null
-        } finally {
-            image.close()
+            Log.i(TAG, "Capture resized to " + width + "x" + height)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Capture resize failed", t)
         }
     }
 
-    private fun startInForeground() {
+    private fun releaseProjection() {
+        val proj = projection
+        projection = null
+        try {
+            projectionCallback?.let { proj?.unregisterCallback(it) }
+        } catch (_: Throwable) {
+        }
+        projectionCallback = null
+        try {
+            virtualDisplay?.release()
+        } catch (_: Throwable) {
+        }
+        virtualDisplay = null
+        synchronized(readerLock) {
+            try {
+                reader?.close()
+            } catch (_: Throwable) {
+            }
+            reader = null
+        }
+        try {
+            proj?.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            captureThread?.quitSafely()
+        } catch (_: Throwable) {
+        }
+        captureThread = null
+        captureHandler = null
+    }
+
+    private fun stopSelfSafely() {
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Throwable) {
+        }
+        stopSelf()
+    }
+
+    fun latestBitmap(): Bitmap? {
+        synchronized(readerLock) {
+            val r = reader ?: return null
+            val image = try {
+                r.acquireLatestImage()
+            } catch (_: Throwable) {
+                null
+            } ?: return null
+            return try {
+                val plane = image.planes[0]
+                val buffer = plane.buffer
+                val pixelStride = plane.pixelStride
+                val rowStride = plane.rowStride
+                val rowPadding = rowStride - pixelStride * image.width
+                val bitmap = Bitmap.createBitmap(
+                    image.width + rowPadding / pixelStride,
+                    image.height,
+                    Bitmap.Config.ARGB_8888,
+                )
+                bitmap.copyPixelsFromBuffer(buffer)
+                Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height).also {
+                    if (it !== bitmap) bitmap.recycle()
+                }
+            } catch (_: Throwable) {
+                null
+            } finally {
+                try {
+                    image.close()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun promoteForeground(mediaProjection: Boolean) {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(
@@ -149,7 +319,7 @@ class SmartCensorCaptureService : Service() {
             .addAction(0, "Stop", stopIntent)
             .build()
         if (Build.VERSION.SDK_INT >= 29) {
-            val type = if (projection != null) {
+            val type = if (mediaProjection) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             } else {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -161,6 +331,7 @@ class SmartCensorCaptureService : Service() {
     }
 
     companion object {
+        private const val TAG = "UbetraSmartCensor"
         const val CHANNEL = "ubetra_smart_censor"
         const val NOTIF_ID = 7142
         const val ACTION_STOP = "com.ubetra.smartcensor.STOP"
@@ -171,29 +342,38 @@ class SmartCensorCaptureService : Service() {
         @Volatile var running = false
         @Volatile var instance: SmartCensorCaptureService? = null
 
-        fun start(context: Context, resultCode: Int, data: Intent) {
+        fun describe(t: Throwable): String {
+            val msg = t.message?.take(160).orEmpty()
+            return if (msg.isBlank()) t.javaClass.simpleName else t.javaClass.simpleName + ": " + msg
+        }
+
+        /** Returns false (and records an error) instead of throwing if Android refuses the start. */
+        fun start(context: Context, resultCode: Int, data: Intent): Boolean {
             val intent = Intent(context, SmartCensorCaptureService::class.java)
             intent.putExtra(EXTRA_CODE, resultCode)
             intent.putExtra(EXTRA_DATA, data)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            return startIntent(context, intent)
         }
 
-        fun startWithoutProjection(context: Context) {
-            val intent = Intent(context, SmartCensorCaptureService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+        fun startWithoutProjection(context: Context): Boolean {
+            if (instance != null) return true
+            return startIntent(context, Intent(context, SmartCensorCaptureService::class.java))
+        }
+
+        private fun startIntent(context: Context, intent: Intent): Boolean {
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            } catch (t: Throwable) {
+                Log.e(TAG, "Could not start Smart censor service", t)
+                SmartCensorStore.setLastError(context, "Could not start screen capture: " + describe(t))
+                false
             }
         }
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        instance = this
     }
 }
+
