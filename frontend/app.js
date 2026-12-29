@@ -3897,7 +3897,18 @@ function smartCensorPlugin() {
 }
 
 function buildBrowserCensorSection() {
-  const installUrl = `${window.location.origin}/userscripts/ubetra-censor.user.js`;
+  const initialInstallUrl = new URL("/userscripts/ubetra-censor.user.js", window.location.origin).href;
+  const installLink = el("a", { href: initialInstallUrl, target: "_blank", rel: "noopener" }, initialInstallUrl);
+  fetch(API + "/censor/browser-install", { cache: "no-store" })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((info) => {
+      const url = info?.install_url;
+      if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+        installLink.setAttribute("href", url);
+        installLink.textContent = url;
+      }
+    })
+    .catch(() => {}); // Keep the current origin if the server does not answer.
   const status = el("p", { className: "muted" }, "Checking browser censor token…");
   const tokenOut = el("input", { type: "text", readOnly: true, className: "hidden", "aria-label": "Browser censor token" });
   const refresh = async () => {
@@ -3915,7 +3926,7 @@ function buildBrowserCensorSection() {
     el("p", { className: "muted" }, "Blurs images on web pages in Microsoft Edge on Android, checks each one on the phone, and falls back to this server. Images sent to the server are checked in memory and never stored."),
     el("ol", { className: "muted" }, [
       el("li", {}, "In Edge, open the menu, then Extensions, and install Tampermonkey."),
-      el("li", {}, ["Open ", el("a", { href: installUrl, target: "_blank", rel: "noopener" }, installUrl), " and tap Install."]),
+      el("li", {}, ["Open ", installLink, " and tap Install."]),
       el("li", {}, "Create a token below, then in Tampermonkey's menu on any page choose “Server URL / token” and paste it."),
     ]),
     el("p", { className: "muted" }, "If the install screen does not open, make sure user scripts are enabled for Tampermonkey (Edge extension details: allow user scripts). “Allow access to file URLs” can stay off."),
