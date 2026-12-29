@@ -37,6 +37,7 @@ from .routers import (
     org_tracking,
     history_dashboard,
     agreements,
+    censor,
     chat,
     push,
     punishments,
@@ -104,6 +105,7 @@ app.include_router(tasks.router, prefix="/api")
 app.include_router(video.router, prefix="/api")
 app.include_router(watch.router, prefix="/api")
 app.include_router(watch.summary_router, prefix="/api")
+app.include_router(censor.router, prefix="/api")
 
 
 @app.on_event("startup")
@@ -142,6 +144,22 @@ def privacy_policy() -> HTMLResponse:
 
 
 APK_DIST = ROOT_DIR / "mobile" / "dist"
+
+
+USERSCRIPT_DIR = ROOT_DIR / "userscripts"
+
+
+@app.api_route("/userscripts/ubetra-censor.user.js", methods=["GET", "HEAD"])
+def browser_censor_userscript() -> FileResponse:
+    """Tampermonkey install URL for the Edge browser censor."""
+    path = USERSCRIPT_DIR / "ubetra-censor.user.js"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Userscript not published")
+    return FileResponse(
+        path,
+        media_type="text/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 def _published_apk() -> Path | None:
@@ -343,4 +361,4 @@ if FRONTEND_DIR.exists():
         """Legacy path links (e.g. chat key redeem) → hash-routed SPA."""
         qs = request.url.query
         target = "/#/settings" + (f"?{qs}" if qs else "")
-        return RedirectResponse(url=target, status_code=302)
+        return RedirectResponse(url=target, status_code=302)

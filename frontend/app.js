@@ -3896,6 +3896,69 @@ function smartCensorPlugin() {
   return nativePlugin("UbetraSmartCensor");
 }
 
+function buildBrowserCensorSection() {
+  const installUrl = `${window.location.origin}/userscripts/ubetra-censor.user.js`;
+  const status = el("p", { className: "muted" }, "Checking browser censor token…");
+  const tokenOut = el("input", { type: "text", readOnly: true, className: "hidden", "aria-label": "Browser censor token" });
+  const refresh = async () => {
+    try {
+      const info = await api("/censor/browser-token");
+      status.textContent = info?.exists
+        ? `A browser censor token exists (created ${new Date(info.created_at).toLocaleString()}). The token is only shown once, when it is created.`
+        : "No browser censor token yet. Create one and paste it into the script's “Server URL / token” menu.";
+    } catch (err) {
+      status.textContent = err?.message || "Could not read browser censor token";
+    }
+  };
+  const section = el("div", { className: "stack", id: "browser-censor-section" }, [
+    el("h3", {}, "Browser censor (Edge)"),
+    el("p", { className: "muted" }, "Blurs images on web pages in Microsoft Edge on Android, checks each one on the phone, and falls back to this server. Images sent to the server are checked in memory and never stored."),
+    el("ol", { className: "muted" }, [
+      el("li", {}, "In Edge, open the menu, then Extensions, and install Tampermonkey."),
+      el("li", {}, ["Open ", el("a", { href: installUrl, target: "_blank", rel: "noopener" }, installUrl), " and tap Install."]),
+      el("li", {}, "Create a token below, then in Tampermonkey's menu on any page choose “Server URL / token” and paste it."),
+    ]),
+    el("p", { className: "muted" }, "If the install screen does not open, make sure user scripts are enabled for Tampermonkey (Edge extension details: allow user scripts). “Allow access to file URLs” can stay off."),
+    status,
+    tokenOut,
+    el("div", { className: "row wrap" }, [
+      el("button", {
+        type: "button",
+        className: "primary-btn",
+        onClick: async () => {
+          try {
+            const res = await api("/censor/browser-token", { method: "POST" });
+            tokenOut.value = res.token;
+            tokenOut.classList.remove("hidden");
+            tokenOut.select?.();
+            try { await navigator.clipboard?.writeText(res.token); showToast("Token created and copied"); } catch { showToast("Token created"); }
+            await refresh();
+          } catch (err) {
+            showToast(err?.message || "Could not create token");
+          }
+        },
+      }, "Create / rotate token"),
+      el("button", {
+        type: "button",
+        className: "ghost-btn",
+        onClick: async () => {
+          try {
+            await api("/censor/browser-token", { method: "DELETE" });
+            tokenOut.value = "";
+            tokenOut.classList.add("hidden");
+            showToast("Browser censor token revoked");
+            await refresh();
+          } catch (err) {
+            showToast(err?.message || "Could not revoke token");
+          }
+        },
+      }, "Revoke token"),
+    ]),
+  ]);
+  refresh();
+  return section;
+}
+
 function buildPhoneCensorCard() {
   const native = isNativeApp();
   const status = el("p", { className: "muted" }, native ? "Checking phone-wide censor…" : "Phone-wide live censor runs in the UBETRA Android app.");
@@ -29011,6 +29074,7 @@ function renderSettings() {
           censorStatus,
         ]);
         stack.appendChild(censorCard);
+        censorCard.appendChild(buildBrowserCensorSection());
         loadNsfwModel().then(() => {
           censorStatus.textContent = clientCanRunMlCensor()
             ? "On-device model is ready."

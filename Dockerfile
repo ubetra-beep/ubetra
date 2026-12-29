@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir -r requirements.lock \
 COPY backend ./backend
 COPY frontend ./frontend
 COPY wiki ./wiki
+COPY userscripts ./userscripts
 COPY plugins ./plugins
 COPY scripts ./scripts
 COPY VERSION ./VERSION
