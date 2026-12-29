@@ -39,6 +39,28 @@ def colab(args: list[str], *, timeout: float | None = None, check: bool = True) 
     )
 
 
+def colab_exec(session: str, script: Path, *, timeout: str = "0", attempts: int = 3) -> None:
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            colab(["exec", "-s", session, "-f", str(script), "--timeout", timeout])
+            return
+        except subprocess.CalledProcessError as exc:
+            last_error = exc
+            status = colab_capture(["status", "-s", session], check=False)
+            text = (status.stdout or "") + (status.stderr or "")
+            print(text, end="" if text.endswith("\n") else "\n", flush=True)
+            if "IDLE" in text and attempt < attempts:
+                print(
+                    f"[ubv] exec lost the Colab connection; retrying ({attempt}/{attempts})",
+                    flush=True,
+                )
+                time.sleep(5)
+                continue
+            raise
+    raise RunnerError(f"colab-svr exec failed after {attempts} attempts") from last_error
+
+
 def colab_retry(args: list[str], *, attempts: int = 4, delay: float = 20.0) -> None:
     last_error: Exception | None = None
     for attempt in range(1, attempts + 1):
@@ -154,7 +176,7 @@ def _upload_inputs(session: str, spec: JobSpec) -> None:
         "print('dirs ready')\n",
         encoding="utf-8",
     )
-    colab(["exec", "-s", session, "-f", str(mkdir_script), "--timeout", "60"])
+    colab_exec(session, mkdir_script, timeout="60")
     for role, local in spec.inputs.items():
         src = Path(local).expanduser().resolve()
         if not src.is_file():
@@ -256,7 +278,7 @@ def run_job(
         if used_interactive:
             colab_retry(["new", "-s", session, *gpu_flag])
             _upload_inputs(session, spec)
-            colab(["exec", "-s", session, "-f", str(script_path), "--timeout", "0"])
+            colab_exec(session, script_path, timeout="0")
         else:
             # --keep so outputs can be downloaded; the VM is stopped in finally.
             colab_retry(
@@ -298,17 +320,11 @@ def run_job(
             remote_payload = json.loads(remote_result.read_text(encoding="utf-8"))
             if remote_payload.get("ok") is False:
                 raise RunnerError(f"remote job failed: {remote_payload.get('error')}")
-        after = usage_snapshot()
         elapsed = round(time.time() - started, 2)
-        units_spent = None
-        if before.get("balance") is not None and after.get("balance") is not None:
-            units_spent = round(before["balance"] - after["balance"], 3)
         sidecar.update(
             {
                 "ok": True,
                 "runtime_seconds": elapsed,
-                "units_after": after.get("balance"),
-                "units_spent": units_spent,
                 "output": str(video),
                 "frame": None if frame_path is None else str(frame_path),
                 "ffprobe": verified["summary"],
@@ -337,8 +353,15 @@ def run_job(
         (dest_dir / "sidecar.json").write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
         raise
     finally:
-        if not keep_session:
+        if not keep_session and not dry_run:
             stop_all_if_ours(session)
             leftover = sessions_text()
             if "no active sessions" not in leftover.lower():
                 print("[ubv] WARNING: a Colab session is still listed after stop", flush=True)
+            after = usage_snapshot()
+            sidecar["units_after"] = after.get("balance")
+            if before.get("balance") is not None and after.get("balance") is not None:
+                sidecar["units_spent"] = round(before["balance"] - after["balance"], 3)
+            sidecar_path = dest_dir / "sidecar.json"
+            if sidecar_path.is_file() or sidecar.get("ok") is not None:
+                sidecar_path.write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")

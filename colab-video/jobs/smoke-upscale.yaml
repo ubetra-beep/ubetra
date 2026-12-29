@@ -7,5 +7,6 @@ inputs:
 scale: 2
 fps: 8
 gpu: T4
+high_mem: true
 output: scenery-x2.mp4
 notes: 2x Real-ESRGAN upscale of the scenery smoke clip.

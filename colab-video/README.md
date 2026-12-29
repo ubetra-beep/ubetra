@@ -10,6 +10,7 @@ This folder is the whole pipeline. It is not wired into the running UBETRA app.
 - Always call Colab as `~/.local/bin/colab-svr`. Plain `colab` does not use the file keyring on this server.
 - Check the balance first. Google AI Pro includes 200 compute units per month.
 - Smallest GPU that fits: T4, then L4. A100/H100 stay blocked unless James asks (`--allow-a100`).
+- T4 jobs default to a high-RAM shape. A standard T4 VM has about 12–13 GB host RAM and can kill the kernel while weights load.
 - SSH forwards only. No public tunnels, `--share`, ngrok, or Cloudflare.
 - This Colab account allows **one** active session. `ubv run` refuses to start if any session is already listed.
 - Stop only sessions you started. Idle VMs still spend units.
