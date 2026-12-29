@@ -32,6 +32,9 @@ class UbetraSmartCensorPlugin : Plugin() {
     fun configure(call: PluginCall) {
         val sensitivity = call.getInt("sensitivity") ?: SmartCensorStore.sensitivity(context)
         SmartCensorStore.setSensitivity(context, sensitivity)
+        call.getInt("bandHoldMs")?.let { SmartCensorStore.setBandHoldMs(context, it) }
+        call.getInt("bandPadding")?.let { SmartCensorStore.setBandPadding(context, it) }
+        call.getBoolean("fullScreenWhenUnsure")?.let { SmartCensorStore.setFullScreenWhenUnsure(context, it) }
         val deny = call.getArray("denyPackages")
         if (deny != null) {
             val list = mutableListOf<String>()
@@ -162,6 +165,10 @@ class UbetraSmartCensorPlugin : Plugin() {
             .put("overlay", overlay)
             .put("notifications", notifications)
             .put("sensitivity", SmartCensorStore.sensitivity(context))
+            .put("bandHoldMs", SmartCensorStore.bandHoldMs(context))
+            .put("bandPadding", SmartCensorStore.bandPadding(context))
+            .put("fullScreenWhenUnsure", SmartCensorStore.fullScreenWhenUnsure(context))
+            .put("activeBands", SmartCensorEngine.activeBands())
             .put("denyPackages", deny)
             .put("reason", reason)
             .put("lastError", lastError)

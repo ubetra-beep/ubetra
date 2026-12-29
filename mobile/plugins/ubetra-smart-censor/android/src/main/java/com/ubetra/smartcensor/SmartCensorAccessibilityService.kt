@@ -17,6 +17,8 @@ class SmartCensorAccessibilityService : AccessibilityService() {
         var foregroundPackage: String = ""
         @Volatile
         var lastWindowChangeAtMs: Long = 0L
+        @Volatile
+        var lastScrollAtMs: Long = 0L
     }
 
     private val shotExecutor = Executors.newSingleThreadExecutor()
@@ -39,6 +41,11 @@ class SmartCensorAccessibilityService : AccessibilityService() {
         try {
             if (event == null) return
             val pkg = event.packageName?.toString().orEmpty()
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+                val sp = event.packageName?.toString().orEmpty()
+                if (sp != "com.android.systemui") lastScrollAtMs = android.os.SystemClock.elapsedRealtime()
+                return
+            }
             // Ignore window-list changes caused by our own overlay attaching/detaching or SystemUI chrome.
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg.isNotBlank() && pkg != "com.android.systemui") {
                 // Adding our own TYPE_ACCESSIBILITY_OVERLAY fires TYPE_WINDOW_STATE_CHANGED for our package.

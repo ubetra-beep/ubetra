@@ -23,6 +23,16 @@ object SmartCensorStore {
         prefs(ctx).edit().putStringSet("deny", packages.map { it.trim() }.filter { it.isNotEmpty() }.toSet()).apply()
     }
 
+    fun bandHoldMs(ctx: Context) = prefs(ctx).getInt("bandHoldMs", 1500).coerceIn(300, 10000)
+    fun setBandHoldMs(ctx: Context, value: Int) = prefs(ctx).edit().putInt("bandHoldMs", value.coerceIn(300, 10000)).apply()
+
+    /** Band padding as a percent of screen height, added above and below detected tiles. */
+    fun bandPadding(ctx: Context) = prefs(ctx).getInt("bandPadding", 4).coerceIn(0, 25)
+    fun setBandPadding(ctx: Context, value: Int) = prefs(ctx).edit().putInt("bandPadding", value.coerceIn(0, 25)).apply()
+
+    fun fullScreenWhenUnsure(ctx: Context) = prefs(ctx).getBoolean("fullScreenWhenUnsure", false)
+    fun setFullScreenWhenUnsure(ctx: Context, value: Boolean) = prefs(ctx).edit().putBoolean("fullScreenWhenUnsure", value).apply()
+
     fun lastError(ctx: Context): String = prefs(ctx).getString("lastError", "") ?: ""
     fun setLastError(ctx: Context, value: String) = prefs(ctx).edit().putString("lastError", value).apply()
 
