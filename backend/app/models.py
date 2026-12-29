@@ -206,6 +206,18 @@ class User(Base):
     )
 
 
+class CensorBrowserToken(Base):
+    """Per-user token for the Edge/Tampermonkey browser censor server fallback."""
+
+    __tablename__ = "censor_browser_tokens"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), unique=True, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class MfaChallenge(Base):
     __tablename__ = "mfa_challenges"
 
