@@ -1,0 +1,9 @@
+name: example-interpolate
+type: frame-interpolate
+model: rife
+inputs:
+  video: /home/james/video-jobs/ubetra/REPLACE-smoke-t2v-scenery/scenery.mp4
+interpolate: 2
+fps: 16
+gpu: T4
+output: scenery-rife.mp4

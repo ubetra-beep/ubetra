@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# UBETRA Colab video job CLI.
+#   colab-video/bin/ubv run jobs/smoke-t2v-scenery.yaml
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export PYTHONPATH="${ROOT}${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m ubv "$@"
