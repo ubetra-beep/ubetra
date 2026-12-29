@@ -39,6 +39,30 @@ def colab(args: list[str], *, timeout: float | None = None, check: bool = True) 
     )
 
 
+def colab_retry(args: list[str], *, attempts: int = 4, delay: float = 20.0) -> None:
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            colab(args)
+            return
+        except subprocess.CalledProcessError as exc:
+            last_error = exc
+            print(
+                f"[ubv] colab-svr failed (attempt {attempt}/{attempts}): exit {exc.returncode}",
+                flush=True,
+            )
+            leftover = sessions_text()
+            if "no active sessions" not in leftover.lower():
+                raise RunnerError(
+                    "Colab command failed and a session is still listed. "
+                    "This CLI will not stop a session it did not start:\n" + leftover
+                ) from exc
+            if attempt < attempts:
+                print(f"[ubv] waiting {delay:.0f}s before retry", flush=True)
+                time.sleep(delay)
+    raise RunnerError(f"colab-svr failed after {attempts} attempts: {args}") from last_error
+
+
 def colab_capture(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
     cmd = [_colab_bin(), *args]
     print("[ubv] " + " ".join(cmd), flush=True)
@@ -111,10 +135,14 @@ def _session_name(spec: JobSpec) -> str:
     return f"ubv{safe}{int(time.time()) % 100000}"
 
 
-def _gpu_args(gpu: str) -> list[str]:
-    if gpu == "CPU":
-        return []
-    return ["--gpu", gpu]
+def _gpu_args(spec: JobSpec) -> list[str]:
+    args: list[str] = []
+    if spec.gpu != "CPU":
+        args.extend(["--gpu", spec.gpu])
+    # Standard Colab T4 VMs have ~13 GB host RAM. LTX-Video plus T5 needs more.
+    if spec.high_mem and spec.gpu == "T4":
+        args.append("--high-mem")
+    return args
 
 
 def _upload_inputs(session: str, spec: JobSpec) -> None:
@@ -215,19 +243,20 @@ def run_job(
     existing = sessions_text()
     if "no active sessions" not in existing.lower():
         raise RunnerError(
-            "A Colab session is already running. Stop it before starting a video job:\n"
+            "A Colab session is already running. This account allows one session. "
+            "Wait until it is gone; do not stop a session this job did not start:\n"
             + existing
         )
 
-    gpu_flag = _gpu_args(spec.gpu)
+    gpu_flag = _gpu_args(spec)
     try:
         if used_interactive:
-            colab(["new", "-s", session, *gpu_flag])
+            colab_retry(["new", "-s", session, *gpu_flag])
             _upload_inputs(session, spec)
             colab(["exec", "-s", session, "-f", str(script_path), "--timeout", "0"])
         else:
             # --keep so outputs can be downloaded; the VM is stopped in finally.
-            colab(
+            colab_retry(
                 [
                     "run",
                     *gpu_flag,
@@ -239,7 +268,21 @@ def run_job(
                     str(script_path),
                 ]
             )
-        video, remote_result = _download_outputs(session, spec, dest_dir)
+        try:
+            video, remote_result = _download_outputs(session, spec, dest_dir)
+        except subprocess.CalledProcessError:
+            # Keep the remote traceback if the job wrote result.json before dying.
+            colab(
+                [
+                    "download",
+                    "-s",
+                    session,
+                    f"{REMOTE_ROOT}/outputs/result.json",
+                    str(dest_dir / "remote-result.json"),
+                ],
+                check=False,
+            )
+            raise
         verified = verify_video(video)
         frame_path = dest_dir / "frame.png"
         try:
@@ -278,6 +321,16 @@ def run_job(
     except Exception:
         sidecar["ok"] = False
         sidecar["runtime_seconds"] = round(time.time() - started, 2)
+        colab(
+            [
+                "download",
+                "-s",
+                session,
+                f"{REMOTE_ROOT}/outputs/result.json",
+                str(dest_dir / "remote-result.json"),
+            ],
+            check=False,
+        )
         (dest_dir / "sidecar.json").write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
         raise
     finally:

@@ -34,7 +34,7 @@ def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
 
 
 def pip_install(packages: list[str]) -> None:
-    run([sys.executable, "-m", "pip", "install", "-q", *packages])
+    run([sys.executable, "-m", "pip", "install", *packages])
 
 
 def cache_root() -> Path:
@@ -161,13 +161,15 @@ def run_ltx(job: dict, out_path: Path) -> None:
             "transformers>=4.44.0",
             "accelerate>=0.33.0",
             "sentencepiece",
-            "protobuf",
+            "protobuf>=7.0.0",
             "imageio",
             "imageio-ffmpeg",
             "safetensors",
             "huggingface_hub",
         ]
     )
+    # Colab's protobuf runtime can lag the sentencepiece gencode shipped with T5.
+    pip_install(["-U", "protobuf>=7.0.0", "sentencepiece"])
     import torch
     from diffusers import LTXImageToVideoPipeline, LTXPipeline
     from PIL import Image
@@ -190,7 +192,9 @@ def run_ltx(job: dict, out_path: Path) -> None:
 
     if job["type"] == "image-to-video":
         log(f"loading LTX I2V pipeline {model_id} dtype={dtype}")
-        pipe = LTXImageToVideoPipeline.from_pretrained(model_id, torch_dtype=dtype)
+        pipe = LTXImageToVideoPipeline.from_pretrained(
+            model_id, torch_dtype=dtype, low_cpu_mem_usage=True
+        )
         maybe_offload(pipe)
         image = Image.open(input_path("image")).convert("RGB").resize((width, height))
         log(f"I2V {width}x{height} frames={frames} steps={steps} seed={seed}")
@@ -207,7 +211,9 @@ def run_ltx(job: dict, out_path: Path) -> None:
         )
     else:
         log(f"loading LTX T2V pipeline {model_id} dtype={dtype}")
-        pipe = LTXPipeline.from_pretrained(model_id, torch_dtype=dtype)
+        pipe = LTXPipeline.from_pretrained(
+            model_id, torch_dtype=dtype, low_cpu_mem_usage=True
+        )
         maybe_offload(pipe)
         log(f"T2V {width}x{height} frames={frames} steps={steps} seed={seed}")
         result = pipe(
@@ -230,7 +236,7 @@ def run_wan(job: dict, out_path: Path) -> None:
             "transformers>=4.44.0",
             "accelerate>=0.33.0",
             "sentencepiece",
-            "protobuf",
+            "protobuf>=7.0.0",
             "imageio",
             "imageio-ffmpeg",
             "safetensors",
@@ -296,7 +302,69 @@ def _download(url: str, dest: Path) -> Path:
     return dest
 
 
+def _rrdb_modules():
+    import torch
+    from torch import nn
+    from torch.nn import functional as F
+
+    class ResidualDenseBlock(nn.Module):
+        def __init__(self, num_feat=64, num_grow_ch=32):
+            super().__init__()
+            self.conv1 = nn.Conv2d(num_feat, num_grow_ch, 3, 1, 1)
+            self.conv2 = nn.Conv2d(num_feat + num_grow_ch, num_grow_ch, 3, 1, 1)
+            self.conv3 = nn.Conv2d(num_feat + 2 * num_grow_ch, num_grow_ch, 3, 1, 1)
+            self.conv4 = nn.Conv2d(num_feat + 3 * num_grow_ch, num_grow_ch, 3, 1, 1)
+            self.conv5 = nn.Conv2d(num_feat + 4 * num_grow_ch, num_feat, 3, 1, 1)
+            self.lrelu = nn.LeakyReLU(negative_slope=0.2, inplace=True)
+
+        def forward(self, x):
+            x1 = self.lrelu(self.conv1(x))
+            x2 = self.lrelu(self.conv2(torch.cat((x, x1), 1)))
+            x3 = self.lrelu(self.conv3(torch.cat((x, x1, x2), 1)))
+            x4 = self.lrelu(self.conv4(torch.cat((x, x1, x2, x3), 1)))
+            x5 = self.conv5(torch.cat((x, x1, x2, x3, x4), 1))
+            return x5 * 0.2 + x
+
+    class RRDB(nn.Module):
+        def __init__(self, num_feat, num_grow_ch=32):
+            super().__init__()
+            self.rdb1 = ResidualDenseBlock(num_feat, num_grow_ch)
+            self.rdb2 = ResidualDenseBlock(num_feat, num_grow_ch)
+            self.rdb3 = ResidualDenseBlock(num_feat, num_grow_ch)
+
+        def forward(self, x):
+            out = self.rdb1(x)
+            out = self.rdb2(out)
+            out = self.rdb3(out)
+            return out * 0.2 + x
+
+    class RRDBNet(nn.Module):
+        def __init__(self, num_in_ch=3, num_out_ch=3, scale=4, num_feat=64, num_block=23, num_grow_ch=32):
+            super().__init__()
+            self.scale = scale
+            self.conv_first = nn.Conv2d(num_in_ch, num_feat, 3, 1, 1)
+            self.body = nn.Sequential(*[RRDB(num_feat, num_grow_ch) for _ in range(num_block)])
+            self.conv_body = nn.Conv2d(num_feat, num_feat, 3, 1, 1)
+            self.conv_up1 = nn.Conv2d(num_feat, num_feat, 3, 1, 1)
+            self.conv_up2 = nn.Conv2d(num_feat, num_feat, 3, 1, 1)
+            self.conv_hr = nn.Conv2d(num_feat, num_feat, 3, 1, 1)
+            self.conv_last = nn.Conv2d(num_feat, num_out_ch, 3, 1, 1)
+            self.lrelu = nn.LeakyReLU(negative_slope=0.2, inplace=True)
+
+        def forward(self, x):
+            feat = self.conv_first(x)
+            body_feat = self.conv_body(self.body(feat))
+            feat = feat + body_feat
+            feat = self.lrelu(self.conv_up1(F.interpolate(feat, scale_factor=2, mode="nearest")))
+            feat = self.lrelu(self.conv_up2(F.interpolate(feat, scale_factor=2, mode="nearest")))
+            return self.conv_last(self.lrelu(self.conv_hr(feat)))
+
+    return RRDBNet
+
+
 def _load_realesrgan(scale: int):
+    import torch
+
     weights_dir = CACHE / "realesrgan"
     if DRIVE_CACHE.is_dir():
         weights_dir = DRIVE_CACHE / "realesrgan"
@@ -305,31 +373,23 @@ def _load_realesrgan(scale: int):
         "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
         weights_dir / "RealESRGAN_x4plus.pth",
     )
+    RRDBNet = _rrdb_modules()
+    model = RRDBNet(num_in_ch=3, num_out_ch=3, num_feat=64, num_block=23, num_grow_ch=32, scale=4)
     try:
-        pip_install(["realesrgan", "basicsr", "facexlib", "gfpgan"])
-        from basicsr.archs.rrdbnet_arch import RRDBNet
-        from realesrgan import RealESRGANer
-
-        model = RRDBNet(num_in_ch=3, num_out_ch=3, num_feat=64, num_block=23, num_grow_ch=32, scale=4)
-        upsampler = RealESRGANer(
-            scale=4,
-            model_path=str(weight),
-            model=model,
-            tile=200,
-            tile_pad=10,
-            pre_pad=0,
-            half=True,
-        )
-        return ("realesrgan", upsampler)
-    except Exception as exc:  # noqa: BLE001
-        log(f"realesrgan package path failed ({exc}); using OpenCV DNN fallback is not RRDB")
-        raise
+        payload = torch.load(str(weight), map_location="cpu", weights_only=True)
+    except TypeError:
+        payload = torch.load(str(weight), map_location="cpu")
+    state = payload.get("params_ema") or payload.get("params") or payload
+    model.load_state_dict(state, strict=True)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model.eval()
+    model.to(device)
+    if device.type == "cuda":
+        model.half()
+    return model, device, 4
 
 
 def run_upscale(job: dict, out_path: Path) -> None:
-    import cv2
-    import numpy as np
-
     src = input_path("video") if "video" in (job.get("inputs") or {}) else input_path("image")
     scale = int(job.get("scale") or 2)
     fps = job.get("fps")
@@ -353,13 +413,32 @@ def run_upscale(job: dict, out_path: Path) -> None:
             str(raw_dir / "frame_%06d.png"),
         ]
     )
-    kind, upsampler = _load_realesrgan(scale)
+    try:
+        import cv2  # noqa: F401
+    except ImportError:
+        pip_install(["opencv-python-headless"])
+        import cv2
+    import torch
+
+    model, device, netscale = _load_realesrgan(scale)
     frames = sorted(raw_dir.glob("frame_*.png"))
-    log(f"upscaling {len(frames)} frames x{scale} with {kind}")
+    log(f"upscaling {len(frames)} frames x{scale} with RealESRGAN_x4plus")
     for i, frame_path in enumerate(frames, start=1):
         img = cv2.imread(str(frame_path), cv2.IMREAD_COLOR)
-        output, _ = upsampler.enhance(img, outscale=scale)
-        cv2.imwrite(str(up_dir / frame_path.name), output)
+        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB).astype("float32") / 255.0
+        tensor = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0)
+        tensor = tensor.to(device)
+        if device.type == "cuda":
+            tensor = tensor.half()
+        with torch.no_grad():
+            pred = model(tensor).float().clamp(0, 1)
+        out = pred.squeeze(0).permute(1, 2, 0).cpu().numpy()
+        out = (out * 255.0).round().astype("uint8")
+        out = cv2.cvtColor(out, cv2.COLOR_RGB2BGR)
+        if scale != netscale:
+            h, w = img.shape[:2]
+            out = cv2.resize(out, (w * scale, h * scale), interpolation=cv2.INTER_AREA)
+        cv2.imwrite(str(up_dir / frame_path.name), out)
         if i == 1 or i == len(frames) or i % 5 == 0:
             log(f"upscaled {i}/{len(frames)}")
 

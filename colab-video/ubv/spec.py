@@ -116,6 +116,7 @@ class JobSpec:
     ffmpeg_args: list[str] = field(default_factory=list)
     guidance_scale: float | None = None
     allow_expensive_gpu: bool = False
+    high_mem: bool = False
     notes: str = ""
     source_path: str = ""
 
@@ -235,6 +236,7 @@ def spec_from_dict(
             None if raw.get("guidance_scale") is None else float(raw["guidance_scale"])
         ),
         allow_expensive_gpu=expensive_ok,
+        high_mem=bool(raw.get("high_mem", gpu == "T4" and job_type in {"text-to-video", "image-to-video"})),
         notes=str(raw.get("notes") or ""),
         source_path=source_path,
     )

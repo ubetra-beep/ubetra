@@ -14,6 +14,7 @@ fps: 8
 frames: 25
 duration: 3.1
 gpu: T4
+high_mem: true
 steps: 20
 guidance_scale: 3.0
 output: scenery.mp4

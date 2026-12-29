@@ -11,7 +11,8 @@ This folder is the whole pipeline. It is not wired into the running UBETRA app.
 - Check the balance first. Google AI Pro includes 200 compute units per month.
 - Smallest GPU that fits: T4, then L4. A100/H100 stay blocked unless James asks (`--allow-a100`).
 - SSH forwards only. No public tunnels, `--share`, ngrok, or Cloudflare.
-- Stop every session you start. Idle VMs still spend units.
+- This Colab account allows **one** active session. `ubv run` refuses to start if any session is already listed.
+- Stop only sessions you started. Idle VMs still spend units.
 - Do not commit clips, frames, sidecars, or anything under `/home/james/video-jobs/`.
 
 ## Setup
@@ -95,13 +96,13 @@ Example specs live in [`jobs/`](jobs/).
 | --- | --- | --- | --- |
 | text-to-video / image-to-video | `Lightricks/LTX-Video` (2B) | T4 | Default. About 10 GB VRAM with CPU offload. T4 uses float16. |
 | text-to-video / image-to-video | `Wan-AI/Wan2.2-TI2V-5B-Diffusers` | L4 | Better quality, 24 GB class. Tight or failing on a stock Colab T4. |
-| upscale | Real-ESRGAN `RealESRGAN_x4plus` | T4 | Frame-by-frame, then ffmpeg reassemble. Audio is copied when present. |
+| upscale | Real-ESRGAN `RealESRGAN_x4plus` | T4 | Vendored RRDBNet loads the official `.pth` on the VM. Frame-by-frame, then ffmpeg reassemble. Audio is copied when present. |
 | frame-interpolate | Practical-RIFE | T4 | Clones the public RIFE repo onto the VM. |
 | finish / concat / mux | ffmpeg | CPU | Re-encode, concat, or mux audio. No GPU units. |
 
 VRAM and time, cold cache, rough:
 
-- LTX-Video T2V, 512x320, 25 frames, T4: 15–30 minutes including the first weight download, well under 1 unit.
+- LTX-Video T2V, 512x320, 25 frames, T4 high-RAM: 15–30 minutes including the first weight download, well under 1 unit. A standard T4 VM has about 13 GB host RAM and can kill the kernel while the T5 encoder loads.
 - Same job on a warm Drive cache: generation itself is a few minutes.
 - Real-ESRGAN 2x of that clip, T4: about 5–15 minutes, mostly setup.
 - Wan 2.2 TI2V-5B: use L4. A 480p short clip is often 20–40 minutes on a cold VM.
@@ -125,15 +126,13 @@ When a job finishes, fails, or you interrupt it:
 ~/.local/bin/colab-svr usage
 ```
 
-`ubv run` already stops its own session. If a session is still listed, stop it:
+`ubv run` stops only the session it started. If that session is still listed:
 
 ```bash
 ~/.local/bin/colab-svr stop -s SESSION
-# or, if you started it:
-~/.local/bin/colab-svr stop --all
 ```
 
-Leave no Colab runtime running.
+Do not run `stop --all` while another job may be using the account. Leave no Colab runtime from this pipeline running.
 
 ## Later app integration
 
@@ -152,3 +151,7 @@ cd colab-video
 ```
 
 Expect a 2–4 second low-res T4 clip, then a 2x upscale. Record units and wall time from the sidecar files.
+
+LTX-Video on this account needs a high-RAM T4 (`high_mem: true`). A standard T4 VM has about 13 GB host RAM and can kill the kernel while T5 loads. Colab also needs `protobuf>=7` or the T5 tokenizer fails to load.
+
+The first scenery T2V smoke succeeded on a high-RAM T4. The matching Real-ESRGAN upscale smoke is still pending until the Colab account is free.
