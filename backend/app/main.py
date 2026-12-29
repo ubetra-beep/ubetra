@@ -1,5 +1,7 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 import json
+import os
 import re
 
 from fastapi import FastAPI, HTTPException, Request
@@ -147,18 +149,87 @@ APK_DIST = ROOT_DIR / "mobile" / "dist"
 
 
 USERSCRIPT_DIR = ROOT_DIR / "userscripts"
+USERSCRIPT_PLACEHOLDER = "http://YOUR_SERVER:18000"
+USERSCRIPT_PATH = "/userscripts/ubetra-censor.user.js"
 
 
-@app.api_route("/userscripts/ubetra-censor.user.js", methods=["GET", "HEAD"])
-def browser_censor_userscript() -> FileResponse:
+def _clean_base_url(value: str) -> str | None:
+    """Return a normalized http(s) base URL that is safe to embed in the userscript."""
+    try:
+        parts = urlsplit(value.strip().rstrip("/"))
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    if parts.query or parts.fragment:
+        return None
+    host = parts.netloc
+    host_only = host
+    if host.startswith("["):
+        close = host.find("]")
+        if close < 0:
+            return None
+        host_only = host[1:close]
+        rest = host[close + 1:]
+        if not all(c in "0123456789abcdefABCDEF:." for c in host_only):
+            return None
+    else:
+        host_only, sep, port = host.partition(":")
+        rest = sep + port
+        if not re.fullmatch(r"[A-Za-z0-9.-]+", host_only):
+            return None
+    if rest and not re.fullmatch(r":[0-9]{1,5}", rest):
+        return None
+    if not re.fullmatch(r"(?:/[A-Za-z0-9._~-]+)*", parts.path):
+        return None
+    return f"{parts.scheme}://{parts.netloc}{parts.path}"
+
+
+def _userscript_base_url(request: Request) -> str:
+    configured = os.environ.get("UBETRA_PUBLIC_URL", "").strip()
+    if configured:
+        base = _clean_base_url(configured)
+        if base is None:
+            raise HTTPException(status_code=500, detail="UBETRA_PUBLIC_URL is not a valid http(s) URL")
+        return base
+
+    def first(header: str) -> str:
+        return request.headers.get(header, "").split(",")[0].strip()
+
+    scheme = first("x-forwarded-proto") or request.url.scheme
+    host = first("x-forwarded-host") or request.url.netloc
+    base = _clean_base_url(f"{scheme.lower()}://{host}")
+    if base is None:
+        raise HTTPException(status_code=400, detail="Invalid host for userscript URL")
+    return base
+
+
+@app.get("/api/censor/browser-install")
+def browser_censor_install(request: Request) -> JSONResponse:
+    """Install link for the browser censor, using the same base URL as the served script."""
+    base = _userscript_base_url(request)
+    return JSONResponse(
+        {"base_url": base, "install_url": base + USERSCRIPT_PATH},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.api_route(USERSCRIPT_PATH, methods=["GET", "HEAD"])
+def browser_censor_userscript(request: Request) -> Response:
     """Tampermonkey install URL for the Edge browser censor."""
     path = USERSCRIPT_DIR / "ubetra-censor.user.js"
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Userscript not published")
-    return FileResponse(
-        path,
+    body = path.read_text(encoding="utf-8").replace(USERSCRIPT_PLACEHOLDER, _userscript_base_url(request))
+    content = body.encode("utf-8")
+    return Response(
+        content=b"" if request.method == "HEAD" else content,
         media_type="text/javascript; charset=utf-8",
-        headers={"Cache-Control": "no-cache"},
+        headers={
+            "Cache-Control": "no-cache",
+            "Content-Length": str(len(content)),
+            "Vary": "Host, X-Forwarded-Host, X-Forwarded-Proto",
+        },
     )
 
 

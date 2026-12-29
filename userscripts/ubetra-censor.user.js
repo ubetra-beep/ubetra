@@ -1,16 +1,16 @@
 // ==UserScript==
 // @name         UBETRA Smart censor
 // @namespace    ubetra.browser-censor
-// @version      1.0.1
+// @version      1.0.2
 // @description  Blurs images on every page first, then unblurs only the ones the on-device Smart censor model (or your UBETRA server) classifies as safe.
 // @author       ubetra-beep
 // @match        *://*/*
 // @all-frames   true
 // @run-at       document-start
-// @require      http://192.168.11.11:18000/assets/vendor/tfjs/tf.min.js
-// @require      http://192.168.11.11:18000/assets/vendor/nsfwjs/nsfwjs.min.js
-// @resource     ubetraNsfwModelJson http://192.168.11.11:18000/assets/vendor/nsfw-model/model.json
-// @resource     ubetraNsfwModelWeights http://192.168.11.11:18000/assets/vendor/nsfw-model/group1-shard1of1
+// @require      http://YOUR_SERVER:18000/assets/vendor/tfjs/tf.min.js
+// @require      http://YOUR_SERVER:18000/assets/vendor/nsfwjs/nsfwjs.min.js
+// @resource     ubetraNsfwModelJson http://YOUR_SERVER:18000/assets/vendor/nsfw-model/model.json
+// @resource     ubetraNsfwModelWeights http://YOUR_SERVER:18000/assets/vendor/nsfw-model/group1-shard1of1
 // @connect      *
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getResourceText
@@ -21,16 +21,16 @@
 // @grant        GM_registerMenuCommand
 // @grant        GM_addStyle
 // @grant        GM_info
-// @updateURL    http://192.168.11.11:18000/userscripts/ubetra-censor.user.js
-// @downloadURL  http://192.168.11.11:18000/userscripts/ubetra-censor.user.js
+// @updateURL    http://YOUR_SERVER:18000/userscripts/ubetra-censor.user.js
+// @downloadURL  http://YOUR_SERVER:18000/userscripts/ubetra-censor.user.js
 // ==/UserScript==
 
 (function () {
   "use strict";
 
   const LOG = "[UBETRA censor]";
-  const VERSION = "1.0.1";
-  const DEFAULT_SERVER = "http://192.168.11.11:18000";
+  const VERSION = "1.0.2";
+  const DEFAULT_SERVER = "http://YOUR_SERVER:18000";
   // Same rule as UBETRA's in-app Smart censor: Porn, Sexy or Hentai above 0.45.
   const DEFAULT_THRESHOLD = 0.45;
   const MIN_SIZE = 48;
