@@ -1,0 +1,2 @@
+# Local CLI only. GPU packages are installed on the Colab VM, not on Docker-SVR.
+PyYAML>=6.0

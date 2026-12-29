@@ -1,0 +1,17 @@
+# Image-to-video from a still. Use a fictional adult still or scenery, never a real person.
+name: example-i2v
+type: image-to-video
+model: ltx-video
+prompt: >
+  Gentle camera push toward a cabin window at dusk, warm interior light,
+  pine trees moving slightly in the wind, no people
+negative: people, person, face, text, watermark, blurry, jittery
+seed: 7
+resolution: 512x320
+fps: 8
+frames: 25
+gpu: T4
+steps: 20
+inputs:
+  image: /home/james/video-jobs/ubetra/stills/cabin.png
+output: cabin-i2v.mp4

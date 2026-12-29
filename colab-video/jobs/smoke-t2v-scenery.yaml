@@ -1,0 +1,21 @@
+# Fully SFW smoke test: generic scenery, no people.
+name: smoke-t2v-scenery
+type: text-to-video
+model: ltx-video
+prompt: >
+  Slow aerial drift over a quiet alpine lake at dawn, thin mist on the water,
+  dark pine forest, empty shoreline, cinematic natural light, no people
+negative: >
+  people, person, human, face, crowd, animal, text, watermark, logo,
+  blurry, jittery, distorted, worst quality
+seed: 42
+resolution: 512x320
+fps: 8
+frames: 25
+duration: 3.1
+gpu: T4
+high_mem: true
+steps: 20
+guidance_scale: 3.0
+output: scenery.mp4
+notes: Low-res 3 second scenery clip for pipeline smoke testing.

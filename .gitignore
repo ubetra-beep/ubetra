@@ -54,3 +54,12 @@ _tmp*
 .wiki-publish/
 wiki/capture-meta.json
 wiki/BOOTSTRAP_NEEDED.txt
+
+# Colab video job scratch and generated media (outputs live outside the repo)
+colab-video/.work/
+colab-video/outputs/
+colab-video/**/*.mp4
+colab-video/**/*.png
+colab-video/**/*.jpg
+colab-video/**/*.wav
+colab-video/**/*.webm

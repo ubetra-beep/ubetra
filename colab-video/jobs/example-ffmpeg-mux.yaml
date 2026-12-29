@@ -1,0 +1,17 @@
+# CPU finish: mux a soundtrack onto a generated clip. Spends no GPU units.
+name: example-ffmpeg-mux
+type: ffmpeg
+model: ffmpeg
+gpu: CPU
+inputs:
+  video: /home/james/video-jobs/ubetra/REPLACE-smoke-t2v-scenery/scenery.mp4
+  audio: /home/james/video-jobs/ubetra/audio/wind.wav
+ffmpeg_args:
+  - -c:v
+  - copy
+  - -c:a
+  - aac
+  - -shortest
+  - -movflags
+  - +faststart
+output: scenery-mux.mp4

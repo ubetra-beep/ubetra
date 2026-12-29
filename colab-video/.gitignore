@@ -1,0 +1,10 @@
+.work/
+outputs/
+*.mp4
+*.png
+*.jpg
+*.wav
+*.webm
+__pycache__/
+*.pyc
+.pytest_cache/

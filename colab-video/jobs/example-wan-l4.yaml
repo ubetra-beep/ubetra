@@ -1,0 +1,17 @@
+# Wan 2.2 TI2V-5B prefers an L4 (24 GB). T4 is possible only with heavy offload
+# and may fail on Colab's smaller host RAM.
+name: example-wan-l4
+type: text-to-video
+model: wan-2.2-ti2v-5b
+prompt: >
+  Slow tracking shot along a rocky Pacific shoreline at golden hour,
+  waves folding over dark stones, empty beach, cinematic, no people
+negative: people, person, face, text, watermark, blurry, jittery
+seed: 11
+resolution: 832x480
+fps: 16
+frames: 49
+gpu: L4
+steps: 20
+guidance_scale: 5.0
+output: shoreline-wan.mp4

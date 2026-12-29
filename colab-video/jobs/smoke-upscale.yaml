@@ -1,0 +1,12 @@
+# Point inputs.video at the smoke T2V output before running.
+name: smoke-upscale
+type: upscale
+model: realesrgan-x4plus
+inputs:
+  video: /home/james/video-jobs/ubetra/REPLACE-smoke-t2v-scenery/scenery.mp4
+scale: 2
+fps: 8
+gpu: T4
+high_mem: true
+output: scenery-x2.mp4
+notes: 2x Real-ESRGAN upscale of the scenery smoke clip.
