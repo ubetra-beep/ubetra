@@ -41,9 +41,11 @@ class SmartCensorAccessibilityService : AccessibilityService() {
             val pkg = event.packageName?.toString().orEmpty()
             // Ignore window-list changes caused by our own overlay attaching/detaching or SystemUI chrome.
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg.isNotBlank() && pkg != "com.android.systemui") {
+                // Adding our own TYPE_ACCESSIBILITY_OVERLAY fires TYPE_WINDOW_STATE_CHANGED for our package.
+                if (pkg == packageName && SmartCensorEngine.overlayAttached()) return
                 val changed = pkg != foregroundPackage
                 foregroundPackage = pkg
-                if (changed || pkg != packageName) {
+                if (changed) {
                     lastWindowChangeAtMs = android.os.SystemClock.elapsedRealtime()
                 }
             }

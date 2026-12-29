@@ -304,11 +304,14 @@ object SmartCensorEngine {
         lastInferMs = result.totalInferMs
         lastScores = result.summary()
 
+        val boxes = result.boxes
+        // Recompute hash excluding covered boxes so subsequent ticks on the same static screen match lastHash.
+        if (boxes.isNotEmpty()) {
+            lastHash = frameHash(frame, boxes)
+        }
         val w = frame.width
         val h = frame.height
         frame.recycle()
-
-        val boxes = result.boxes
         lastBoxes = boxes
         lastBoxCount = boxes.size
         lastFrameW = w
