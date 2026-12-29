@@ -3977,8 +3977,37 @@ function buildPhoneCensorCard() {
             }
           },
         }, info.paused ? "Resume" : "Pause"),
+        el("button", {
+          type: "button",
+          className: "ghost-btn",
+          onClick: async () => {
+            try {
+              const res = await plugin.testCensor?.();
+              if (res?.ok) {
+                showToast("Test OK (" + (res.overlayType || "overlay") + ", " + (res.inferMs ?? "?") + "ms)");
+              } else {
+                showToast(res?.error || "Test censor failed");
+              }
+              await refresh();
+            } catch (err) {
+              showToast(err?.message || "Test censor failed");
+            }
+          },
+        }, "Test censor"),
+        el("button", {
+          type: "button",
+          className: "ghost-btn",
+          onClick: () => refresh(),
+        }, "Refresh"),
+      ]),
+      el("div", { className: "muted", style: "font-size:0.85em;line-height:1.4;white-space:pre-wrap" }, [
+        "Debug: model=" + (info.modelLoaded ? "loaded" : "idle") + " | frames=" + (info.framesProcessed ?? 0) + " | detections=" + (info.detectionsCount ?? 0) + " | overlay=" + (info.overlayAttached ? ("on (" + (info.overlayType || "?") + ")") : "off") + "\n",
+        "Source: " + (info.lastFrameSource || "none") + (info.lastFrameSize ? (" (" + info.lastFrameSize + ")") : "") + "\n",
+        "Last scores: " + (info.lastScores || "none yet"),
+        info.lastError ? ("\nLast error: " + info.lastError) : "",
       ]),
     );
+
   }
   toggle.addEventListener("change", () => {});
   refresh();

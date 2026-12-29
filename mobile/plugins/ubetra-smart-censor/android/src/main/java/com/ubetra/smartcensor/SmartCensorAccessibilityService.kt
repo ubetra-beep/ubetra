@@ -15,6 +15,8 @@ class SmartCensorAccessibilityService : AccessibilityService() {
         var instance: SmartCensorAccessibilityService? = null
         @Volatile
         var foregroundPackage: String = ""
+        @Volatile
+        var lastWindowChangeAtMs: Long = 0L
     }
 
     private val shotExecutor = Executors.newSingleThreadExecutor()
@@ -35,8 +37,16 @@ class SmartCensorAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         try {
-            val pkg = event?.packageName?.toString().orEmpty()
-            if (pkg.isNotBlank()) foregroundPackage = pkg
+            if (event == null) return
+            val pkg = event.packageName?.toString().orEmpty()
+            // Ignore window-list changes caused by our own overlay attaching/detaching or SystemUI chrome.
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg.isNotBlank() && pkg != "com.android.systemui") {
+                val changed = pkg != foregroundPackage
+                foregroundPackage = pkg
+                if (changed || pkg != packageName) {
+                    lastWindowChangeAtMs = android.os.SystemClock.elapsedRealtime()
+                }
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "Accessibility event failed", t)
         }

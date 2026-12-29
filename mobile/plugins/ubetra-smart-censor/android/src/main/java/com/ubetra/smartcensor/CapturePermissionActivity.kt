@@ -39,6 +39,8 @@ class CapturePermissionActivity : Activity() {
         try {
             if (requestCode == REQ) {
                 if (resultCode == RESULT_OK && data != null) {
+                    SmartCensorStore.setEnabled(this, true)
+                    SmartCensorStore.setPaused(this, false)
                     SmartCensorStore.setLastError(this, "")
                     SmartCensorCaptureService.start(this, resultCode, data)
                 } else {
